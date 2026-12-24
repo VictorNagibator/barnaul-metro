@@ -14,7 +14,7 @@ export function h(sel: string, props: Record<string, unknown> = {}, ...kids: Kid
   e.append(...kids.filter((k): k is Node | string => !!k));
   return e;
 }
-const badge = (l: LineId) => h('span.badge-l', { style: `background:${LINES[l].color}` }, String(l));
+const badge = (l: LineId) => h('span.badge-l', { style: `background:${LINES[l].color};color:${LINES[l].ink}` }, String(l));
 const rub = (n: number) => `${n} ₽`;
 
 export interface Settings { quality: Quality; volume: number; voice: boolean; time: DayTime; mouse: number }
@@ -39,7 +39,7 @@ export class UI {
   private plateBox = h('div'); private resumeEl = h('div.resume', { hidden: true }, 'Кликните, чтобы осмотреться');
   private modalEl = h('div.layer.veil', { hidden: true });
   modal: Modal = null;
-  private start: StationId = 'sovetov'; private toastT = 0; private subT = 0; private whereKey = ''; private promptKey = ''; private taskKey = '';
+  private start: StationId = 'sovetov'; private menuMap: 'schema' | 'city' = 'schema'; private toastT = 0; private subT = 0; private whereKey = ''; private promptKey = ''; private taskKey = '';
 
   constructor(root: HTMLElement, private host: Host) {
     this.hud.append(this.where, this.purse, this.dot, this.promptEl, this.task, this.plateBox, h('div.bottom', {}, this.toastEl, this.subEl), this.resumeEl);
@@ -58,14 +58,19 @@ export class UI {
   hideMenu() { this.menu.hidden = true; this.hud.hidden = false; }
   get inMenu() { return !this.menu.hidden; }
   private drawMenu() {
-    const st = STATIONS[this.start], box = h('div.mapbox'); box.append(schemaMap({ here: null, selected: this.start, pick: (id) => { this.start = id; this.host.sound('click'); this.drawMenu(); } }));
-    this.menu.replaceChildren(h('div.panel', {},
-      h('div', {}, h('h1', {}, 'Барнаульское метро'), h('p.lead', { style: 'margin-top:10px' }, 'Прогулка по метро, которого в городе нет: десять станций, две линии, зимний Барнаул наверху.')),
-      h('div.field', {}, h('span', {}, 'Откуда начать'), box, h('div.chosen', {}, ...st.lines.map(badge), h('div', {}, h('b', {}, st.name), h('span', {}, st.about)))),
-      h('button.btn', { onclick: () => this.host.begin(this.start) }, 'Начать прогулку'),
-      this.seg('Время суток', [['day', 'День'], ['dusk', 'Сумерки'], ['night', 'Ночь']], this.host.settings.time, (v) => { this.host.apply({ time: v }); this.drawMenu(); }),
-      h('details', {}, h('summary', { style: 'cursor:pointer;font-weight:600;margin-bottom:12px' }, 'Управление'), keysGrid()),
-      h('p.fine', { style: 'margin-top:auto' }, 'Проект вымышленный: линии, станции и тариф придуманы. Карта города: © участники OpenStreetMap.')));
+    const st = STATIONS[this.start], opt = { here: null, selected: this.start, pick: (id: StationId) => { const keyboard = this.menu.querySelector('.st:focus-visible'); this.start = id; this.host.sound('click'); this.drawMenu(); if (keyboard) this.menu.querySelector<SVGElement>('.st.sel')?.focus(); } };
+    const pickMap = (m: 'schema' | 'city') => { this.menuMap = m; this.host.sound('click'); this.drawMenu(); };
+    this.menu.replaceChildren(
+      h('section.panel', {},
+        h('div', {}, h('h1', {}, 'Барнаульское метро'), h('p.lead', {}, 'Прогулка по метро, которого в городе нет: 14 станций, три линии и зимний Барнаул наверху.')),
+        h('div.chosen', { 'aria-live': 'polite' }, h('p.from', {}, 'Начнём здесь'), h('div.name', {}, h('b', {}, st.name), ...st.lines.map(badge)), h('p', {}, st.about)),
+        h('button.btn.go', { onclick: () => this.host.begin(this.start) }, 'Начать прогулку'),
+        this.seg('Время суток', [['day', 'День'], ['dusk', 'Сумерки'], ['night', 'Ночь']], this.host.settings.time, (v) => { this.host.apply({ time: v }); this.drawMenu(); }),
+        h('p.hints', {}, ...([['WASD', 'идти'], ['E', 'действие'], ['M', 'карта'], ['Esc', 'пауза и настройки']] as const).map(([k, t]) => h('span', {}, h('kbd', {}, k), t)))),
+      h('section.mapbox', { 'aria-label': 'Выбор станции' },
+        h('header', {}, h('div', {}, h('h2', {}, 'Откуда начать?'), h('p', {}, 'Нажмите на станцию на карте')), h('div.seg', { role: 'group', 'aria-label': 'Вид карты' }, ...([['schema', 'Схема'], ['city', 'На карте города']] as const).map(([m, t]) => h('button', { type: 'button', 'aria-pressed': m === this.menuMap, onclick: () => pickMap(m) }, t)))),
+        this.menuMap === 'schema' ? schemaMap(opt) : cityMap(opt),
+        h('p.fine', {}, 'Линии, станции и тариф придуманы. Карта города: © участники OpenStreetMap.')));
   }
   private seg<T extends string>(title: string, items: [T, string][], cur: T, set: (v: T) => void) {
     return h('div.row', {}, h('span', {}, title), h('div.seg', { role: 'group', 'aria-label': title }, ...items.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': v === cur, onclick: () => { this.host.sound('click'); set(v); } }, t))));
