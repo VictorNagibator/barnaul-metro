@@ -2,7 +2,7 @@
   "name": "barnaul-metro",
   "version": "0.1.0",
   "private": true,
-  "description": "Прогулка по вымышленному метро Барнаула: Three.js, вид от первого лица",
+  "description": "First-person walk through a fictional metro in Barnaul, Russia. Built with Three.js",
   "type": "module",
   "scripts": {
     "dev": "vite",
