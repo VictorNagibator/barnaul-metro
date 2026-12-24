@@ -6,7 +6,7 @@ import { hashStr, rng } from '../core/math';
 
 export const CELL = 3.2;
 const N = 192;
-export type FacadeStyle = 'stalin' | 'brick' | 'panel' | 'office' | 'glass' | 'classic' | 'tower';
+export type FacadeStyle = 'stalin' | 'brick' | 'panel' | 'office' | 'glass' | 'classic' | 'tower' | 'silicate' | 'mall' | 'plant' | 'izba' | 'garage';
 type G = CanvasRenderingContext2D;
 
 /** Four facade walls of a w x H x l block with its corner at the origin. */
@@ -65,6 +65,21 @@ function draw(style: FacadeStyle, color: string, seed: number) {
       pane(X + 16, Y + 26, 74, 128, 0.42, '#c9cdd0', 1); pane(X + 102, Y + 26, 74, 128, 0.42, '#c9cdd0', 1); both(X, Y, 11, N, '#e8e6df', 235); both(X + 91, Y, 11, N, '#e8e6df', 235); both(X + 11, Y + 158, N - 11, 30, '#8c8f90', 120);
     } else if (style === 'glass') {
       both(X, Y, N, N, '#2c4a5e', 110); for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const px = X + i * 96 + 4, py = Y + j * 96 + 4; const g2 = a.createLinearGradient(px, py, px + 88, py + 88); g2.addColorStop(0, '#5f8ba6'); g2.addColorStop(1, '#223a4a'); a.fillStyle = g2; a.fillRect(px, py, 88, 88); if (r() < 0.5) { e.globalAlpha = 0.3 + r() * 0.5; e.fillStyle = WARM[Math.floor(r() * 6)]; e.fillRect(px, py, 88, 88); e.globalAlpha = 1; } }
+    } else if (style === 'silicate') { // five-storey blocks of light brick
+      for (let k = 0; k < 24; k++) for (let i = 0; i < 9; i++) { a.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${r() * 0.08})`; a.fillRect(X + ((i * 24 + (k % 2) * 12) % N), Y + k * 8, 22, 7); h.fillStyle = '#727272'; h.fillRect(X, Y + k * 8, N, 1.5); }
+      pane(X + 42, Y + 44, 108, 94, 0.55, r() < 0.5 ? '#f3f4f2' : '#c9b79c', 2 + Math.floor(r() * 2)); both(X + 36, Y + 142, 120, 6, '#a9aba8', 190);
+    } else if (style === 'mall') { // metal cassettes with a glazed band
+      for (let k = 0; k < 2; k++) for (let i = 0; i < 2; i++) { a.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${r() * 0.1})`; a.fillRect(X + i * 96, Y + k * 96, 96, 96); both(X + i * 96, Y + k * 96, 96, 3, '#6d7275', 90); both(X + i * 96, Y + k * 96, 3, 96, '#6d7275', 90); }
+      if (y === 3 && x !== 2) pane(X + 10, Y + 20, 172, 150, 0.95, '#4a5056', 3); else if (y === 1 && x % 2 === 0) pane(X + 12, Y + 50, 168, 80, 0.7, '#4a5056', 3);
+    } else if (style === 'plant') { // workshop: wide glazing with thin bars
+      for (let k = 0; k < 24; k++) { h.fillStyle = '#6e6e6e'; h.fillRect(X, Y + k * 8, N, 1.5); a.fillStyle = `rgba(0,0,0,${r() * 0.07})`; a.fillRect(X, Y + k * 8, N, 7); }
+      pane(X + 18, Y + 26, 156, 132, 0.45, '#5d6468', 6); for (let k = 1; k < 4; k++) both(X + 18, Y + 26 + k * 33, 156, 3, '#5d6468', 130); both(X, Y, 10, N, '#b9b2a4', 210);
+    } else if (style === 'izba') { // log wall with carved window frames
+      for (let k = 0; k < 10; k++) { const q = a.createLinearGradient(0, Y + k * 19.2, 0, Y + k * 19.2 + 19.2); q.addColorStop(0, 'rgba(0,0,0,.42)'); q.addColorStop(0.3, 'rgba(255,240,215,.14)'); q.addColorStop(1, 'rgba(0,0,0,.3)'); a.fillStyle = q; a.fillRect(X, Y + k * 19.2, N, 19.2); h.fillStyle = '#555'; h.fillRect(X, Y + k * 19.2, N, 3); }
+      const trim = ['#f1f0e8', '#3f7fb0', '#f1f0e8', '#2f8a78'][(x + y + seed) % 4]; both(X + 34, Y + 44, 124, 100, trim, 215); both(X + 26, Y + 30, 140, 16, trim, 235); a.beginPath(); a.fillStyle = trim; a.moveTo(X + 40, Y + 31); a.lineTo(X + 96, Y + 10); a.lineTo(X + 152, Y + 31); a.fill(); both(X + 40, Y + 144, 112, 10, trim, 225);
+      a.fillStyle = 'rgba(0,0,0,.18)'; for (const q of [44, 134]) for (let k = 0; k < 3; k++) { a.beginPath(); a.arc(X + q + 7, Y + 64 + k * 30, 5, 0, 7); a.fill(); } pane(X + 62, Y + 56, 68, 82, 0.6, '#f7f6f0', 2);
+    } else if (style === 'garage') {
+      both(X, Y, N, N, color, 128); for (let k = 0; k < 12; k++) { h.fillStyle = '#5c5c5c'; h.fillRect(X + k * 16, Y, 3, N); a.fillStyle = 'rgba(0,0,0,.12)'; a.fillRect(X + k * 16, Y, 3, N); } if (x % 2 === 0) { both(X + 24, Y + 40, 144, N - 40, r() < 0.5 ? '#5b6a72' : '#7a4a3a', 100); both(X + 94, Y + 40, 4, N - 40, '#2a2d30', 60); }
     } else { // tower: modern housing
       both(X, Y, N, N, (x + seed) % 3 === 0 ? '#e9e6df' : color, 128); if (x % 2) { both(X + 20, Y + 10, 152, 170, '#3b444c', 80); pane(X + 26, Y + 16, 140, 158, 0.6, '#4b545c', 4); } else pane(X + 36, Y + 24, 120, 130, 0.6, '#4b545c', 2); both(X, Y + N - 6, N, 6, '#8d9296', 150);
     }

@@ -152,6 +152,41 @@ export class Builder {
     k.uv.push(...uv);
     k.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
+  /** Upright wall from p to q (x, z), seen with p on the left; UVs are given in metres of texture. */
+  wall(mat: THREE.Material, p: P2, q: P2, y0: number, y1: number, u0: number, u1: number, v0: number, v1: number) {
+    const k = this.bucket(mat), base = k.pos.length / 3, tile = (mat.userData.tile as number) || 1;
+    n.set(p[1] - q[1], 0, q[0] - p[0]).normalize().transformDirection(this.m);
+    for (const [a, y, uu, vv] of [[p, y0, u0, v0], [q, y0, u1, v0], [q, y1, u1, v1], [p, y1, u0, v1]] as const) {
+      v.set(a[0], y, a[1]).applyMatrix4(this.m); k.pos.push(v.x, v.y, v.z); k.nor.push(n.x, n.y, n.z); k.uv.push(uu / tile, vv / tile); k.col.push(1, 1, 1);
+    }
+    k.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  /** Flat polygon facing up, given as (x, z) points in either order. */
+  poly(mat: THREE.Material, pts: P2[], y: number, tint = 1) {
+    const k = this.bucket(mat), base = k.pos.length / 3, tile = (mat.userData.tile as number) || 1;
+    n.set(0, 1, 0).transformDirection(this.m);
+    for (const [x, z] of pts) { v.set(x, y, z).applyMatrix4(this.m); k.pos.push(v.x, v.y, v.z); k.nor.push(n.x, n.y, n.z); k.uv.push(x / tile, -z / tile); k.col.push(tint, tint, tint); }
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+      const [A, B, C] = [pts[a], pts[b], pts[c]], up = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) < 0;
+      k.idx.push(base + a, base + (up ? b : c), base + (up ? c : b));
+    }
+  }
+  /** Flat strip of constant width along a line of (x, z) points. */
+  ribbon(mat: THREE.Material, pts: P2[], w: number, y: number) {
+    // Map data repeats a point here and there; a zero-length step has no direction.
+    pts = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.01); if (pts.length < 2) return;
+    const k = this.bucket(mat), tile = (mat.userData.tile as number) || 1, base = k.pos.length / 3;
+    n.set(0, 1, 0).transformDirection(this.m); let run = 0;
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(c[0] - p[0], c[1] - p[1]);
+      const d1 = l1 ? [(p[0] - a[0]) / l1, (p[1] - a[1]) / l1] : [(c[0] - p[0]) / l2, (c[1] - p[1]) / l2], d2 = l2 ? [(c[0] - p[0]) / l2, (c[1] - p[1]) / l2] : d1;
+      let tx = d1[0] + d2[0], tz = d1[1] + d2[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+      // Mitre, limited on sharp bends.
+      const m = Math.min(1.6, 1 / Math.max(0.3, tx * d1[0] + tz * d1[1])) * (w / 2); run += l1;
+      for (const s of [-1, 1]) { const x = p[0] - tz * m * s, z = p[1] + tx * m * s; v.set(x, y, z).applyMatrix4(this.m); k.pos.push(v.x, v.y, v.z); k.nor.push(n.x, n.y, n.z); k.uv.push((s * w) / 2 / tile, run / tile); k.col.push(1, 1, 1); }
+    });
+    for (let i = 0; i < pts.length - 1; i++) { const q = base + i * 2; k.idx.push(q, q + 1, q + 3, q, q + 3, q + 2); }
+  }
   /** Horizontal rectangle facing up (or down), UVs in world metres. */
   floor(mat: THREE.Material, x0: number, z0: number, x1: number, z1: number, y: number, down = false, tint = 1) {
     const k = this.bucket(mat), base = k.pos.length / 3, tile = (mat.userData.tile as number) || 1;

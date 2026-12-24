@@ -5,21 +5,23 @@ import { M } from '../gfx/materials';
 import { glowTexture } from '../gfx/textures';
 import { rng, type Rng } from '../core/math';
 
-/** Bare winter tree grown by recursive branching; snow comes from the material. */
-function bareTree(seed: number, h: number): THREE.Mesh[] {
-  const b = new Builder(), g = new THREE.Group(), r = rng(seed), bark = M('wood', 0x4d443d, { rough: 0.95, snow: 0.9 });
+type Leafless = 'bare' | 'birch' | 'poplar';
+/** Bare winter tree grown by recursive branching; snow comes from the material. lite keeps fewer twigs for the distance. */
+function bareTree(seed: number, h: number, kind: Leafless, lite: boolean): THREE.Mesh[] {
+  const b = new Builder(), g = new THREE.Group(), r = rng(seed), twig = M('wood', kind === 'birch' ? 0x5a4640 : 0x4d443d, { rough: 0.95, snow: 0.9 }), bark = kind === 'birch' ? M('plaster', 0xe4e2dc, { rough: 0.9 }) : twig, depth = lite ? 4 : 5, poplar = kind === 'poplar';
   const grow = (p: THREE.Vector3, d: THREE.Vector3, len: number, rad: number, lvl: number) => {
     const q = p.clone().addScaledVector(d, len);
-    b.tube(bark, [p.x, p.y, p.z], [q.x, q.y, q.z], rad, lvl < 2 ? 7 : lvl < 4 ? 4 : 3);
-    if (lvl >= 5) return;
-    const n = lvl === 0 ? 4 : lvl < 3 ? 3 : 2;
+    b.tube(lvl < 2 ? bark : twig, [p.x, p.y, p.z], [q.x, q.y, q.z], rad, lite ? 3 : lvl < 2 ? 7 : lvl < 4 ? 4 : 3);
+    if (lvl >= depth) return;
+    const n = lvl === 0 ? (poplar ? 5 : 4) : lvl < 3 ? 3 : 2;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.283 + r() * 1.6, tilt = 0.32 + r() * 0.42 + lvl * 0.05;
-      const side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), nd = d.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, Math.sin(tilt)); nd.y += 0.1; nd.normalize();
-      grow(p.clone().addScaledVector(d, len * (i === 0 ? 1 : 0.72 + r() * 0.28)), nd, len * (0.62 + r() * 0.16), rad * 0.6, lvl + 1);
+      const a = (i / n) * 6.283 + r() * 1.6, tilt = poplar ? 0.12 + r() * 0.2 : 0.32 + r() * 0.42 + lvl * 0.05;
+      const side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), nd = d.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, Math.sin(tilt)); nd.y += kind === 'birch' && lvl > 2 ? -0.35 : poplar ? 0.35 : 0.1; nd.normalize();
+      grow(p.clone().addScaledVector(d, len * (i === 0 ? 1 : (poplar ? 0.4 : 0.72) + r() * (poplar ? 0.6 : 0.28))), nd, len * (0.62 + r() * 0.16), rad * 0.6, lvl + 1);
     }
   };
-  grow(new THREE.Vector3(0, -0.1, 0), new THREE.Vector3((r() - 0.5) * 0.08, 1, (r() - 0.5) * 0.08).normalize(), h * 0.3, h * 0.022, 0);
+  grow(new THREE.Vector3(0, -0.1, 0), new THREE.Vector3((r() - 0.5) * 0.08, 1, (r() - 0.5) * 0.08).normalize(), h * 0.3, h * (kind === 'birch' ? 0.016 : 0.022), 0);
+  if (kind === 'birch' && !lite) for (let i = 0; i < 12; i++) b.box(M(null, 0x2a2624, { rough: 0.9 }), 0, 0.3 + i * h * 0.024, 0, h * 0.03, 0.035, h * 0.03, { ry: i });
   return b.build(g);
 }
 /** Spruce: overlapping skirts with a ragged edge. */
@@ -35,29 +37,30 @@ function spruce(seed: number, h: number): THREE.Mesh[] {
   return b.build(g);
 }
 /** Pine: tall bare trunk and a cloud-like crown, as in the ribbon forest. */
-function pine(seed: number, h: number): THREE.Mesh[] {
-  const b = new Builder(), g = new THREE.Group(), r = rng(seed), bark = M('wood', 0xa0623a, { rough: 0.95 }), needle = M('snow', 0x2a4a34, { rough: 0.95, snow: 0.8 });
+function pine(seed: number, h: number, lite: boolean): THREE.Mesh[] {
+  const b = new Builder(), g = new THREE.Group(), r = rng(seed), bark = M('wood', 0xa0623a, { rough: 0.95 }), needle = M('snow', 0x35563a, { rough: 0.95, snow: 0.7 }), N = lite ? 12 : 30;
   b.lathe(bark, 0, 0, 0, [[h * 0.02, -0.1], [h * 0.016, h * 0.1], [h * 0.011, h * 0.7], [h * 0.004, h * 0.96]], 8);
-  for (let i = 0; i < 13; i++) {
-    const t = i / 13, a = i * 2.4 + r(), y = h * (0.62 + t * 0.38), d = h * 0.1 * (1 - t * 0.75) * (0.7 + r() * 0.7), x = Math.cos(a) * d, z = Math.sin(a) * d, s = h * 0.062 * (1.15 - t * 0.5);
-    b.tube(bark, [0, y - h * 0.03, 0], [x, y, z], h * 0.0028, 4);
+  for (let i = 0; i < N; i++) {
+    // Tufts sit at the ends of the branches, denser and smaller towards the top.
+    const t = i / N, a = i * 2.4 + r(), y = h * (0.56 + t * 0.44), d = h * 0.125 * Math.sqrt(1 - t * 0.92) * (0.45 + r() * 0.75), x = Math.cos(a) * d, z = Math.sin(a) * d, s = h * (lite ? 0.062 : 0.043) * (1.2 - t * 0.45) * (0.8 + r() * 0.4);
+    b.tube(bark, [0, y - h * 0.035, 0], [x, y, z], h * 0.0028, 4);
     const geo = new THREE.IcosahedronGeometry(1, 1), p = geo.attributes.position; for (let k = 0; k < p.count; k++) { const q = 0.8 + 0.35 * Math.abs(Math.sin(p.getX(k) * 5 + i) * Math.cos(p.getZ(k) * 4 + i)); p.setXYZ(k, p.getX(k) * q, p.getY(k) * q, p.getZ(k) * q); }
-    geo.computeVertexNormals(); b.geo(needle, geo, new THREE.Matrix4().makeScale(s * 1.5, s * 0.62, s * 1.4).setPosition(x, y, z)); geo.dispose();
+    geo.computeVertexNormals(); b.geo(needle, geo, new THREE.Matrix4().makeRotationY(a).multiply(new THREE.Matrix4().makeScale(s * 1.45, s * 0.7, s * 1.2)).setPosition(x, y, z)); geo.dispose();
   }
   return b.build(g);
 }
 
-export type TreeKind = 'bare' | 'spruce' | 'pine';
+export type TreeKind = Leafless | 'spruce' | 'pine';
 const library = new Map<string, THREE.Mesh[]>();
-const model = (k: TreeKind, v: number) => {
-  const key = k + v; let m = library.get(key);
-  if (!m) library.set(key, (m = k === 'bare' ? bareTree(v * 71 + 5, 8) : k === 'spruce' ? spruce(v * 13 + 3, 8) : pine(v * 29 + 1, 17)));
+const model = (k: TreeKind, v: number, lite: boolean) => {
+  const key = `${k}${v}${lite}`; let m = library.get(key);
+  if (!m) library.set(key, (m = k === 'spruce' ? spruce(v * 13 + 3, 8) : k === 'pine' ? pine(v * 29 + 1, 17, lite) : bareTree(v * 71 + 5, k === 'poplar' ? 13 : 8.5, k, lite)));
   return m;
 };
 export function plantTrees(group: THREE.Object3D, spots: { x: number; z: number; kind: TreeKind; s: number; y: number }[], r: Rng) {
   const by = new Map<string, typeof spots>();
-  for (const t of spots) { const k = `${t.kind}${Math.floor(r() * 3)}`; by.set(k, [...(by.get(k) ?? []), t]); }
-  for (const [k, list] of by) for (const m of model(list[0].kind, +k.at(-1)!)) {
+  for (const t of spots) { const far = Math.abs(t.x) > 58 || t.z > 40 || t.z < -200, k = `${t.kind}|${Math.floor(r() * 3)}|${far ? 1 : 0}`; by.set(k, [...(by.get(k) ?? []), t]); }
+  for (const [k, list] of by) for (const m of model(list[0].kind, +k.split('|')[1], k.endsWith('1'))) {
     const im = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, list.length), mx = new THREE.Matrix4();
     list.forEach((t, i) => im.setMatrixAt(i, mx.makeRotationY(t.x * 3.7 + t.z).scale(new THREE.Vector3(t.s, t.s * (0.92 + ((t.x * 7) % 1) * 0.08), t.s)).setPosition(t.x, t.y, t.z)));
     im.castShadow = true; im.receiveShadow = false; im.userData.shared = true; im.matrixAutoUpdate = false; group.add(im);

@@ -162,8 +162,7 @@ export class Game implements Host {
       await this.compile((k) => this.ui.progress(0.8 + k * 0.2, 'Настраиваем свет'));
       this.ui.loaded();
     }
-    if (place === 'street') this.player.place(17.8, GROUND, -56, Math.PI * 0.97 - Math.PI); else { const [x, z] = this.freeSpot(); this.player.place(x, 0, z, Math.PI); }
-    if (place === 'street') this.lookAtLandmark();
+    if (place === 'street') { const [sx, sz, tx, tz] = this.station!.street.spawn; this.player.place(sx, GROUND, sz, Math.atan2(-(tx - sx), -(tz - sz))); this.player.pitch = 0.08; } else { const [x, z] = this.freeSpot(); this.player.place(x, 0, z, Math.PI); }
     this.ui.hideMenu(); this.playing = true; this.busy = false; this.lastPlate = '';
     this.ui.close(); this.resume();
   }
@@ -174,7 +173,6 @@ export class Game implements Host {
     return [0.6, -34];
   }
   /** Start by the avenue, looking at the entrance with the landmark behind it. */
-  private lookAtLandmark() { const p = this.player; p.yaw = Math.atan2(-(30 - p.x), -(-86 - p.z)); p.pitch = 0.06; }
   resume() { if (this.playing) this.lock(); }
   toMenu() { this.playing = false; this.unseat(); if (this.riding) { const id = this.station!.info.id; this.riding = null; void this.open(id); } this.dropNext(); this.unlock(); this.voice.stop(); this.ui.showMenu(this.station!.info.id); }
 
@@ -233,7 +231,7 @@ export class Game implements Host {
       return best && { text: 'Сесть', run: () => { const s = best!; s.who = 'player'; this.seatSlot = s; const [x, z] = t.toWorld(s.x, s.z); p.sit({ x, y: t.oy, z, ry: s.ry + (t.dir > 0 ? 0 : Math.PI) }); } };
     }
     if (p.y > GROUND - 1) {
-      if (!st.info.id.startsWith('vlas') && faces(27, -64, 2.6)) return { text: `Купить кофе, ${COFFEE} ₽`, run: () => { if (this.coffee > 0) { this.ui.toast('Стаканчик ещё полный'); return; } if (this.wallet.spend(COFFEE)) { this.coffee = 40; this.audio.coins(); this.ui.toast('Горячий кофе в морозный вечер. Спасибо!', 'good'); } } };
+      if (st.street.kiosk && faces(...st.street.kiosk, 2.6)) return { text: `Купить кофе, ${COFFEE} ₽`, run: () => { if (this.coffee > 0) { this.ui.toast('Стаканчик ещё полный'); return; } if (this.wallet.spend(COFFEE)) { this.coffee = 40; this.audio.coins(); this.ui.toast('Горячий кофе в морозный вечер. Спасибо!', 'good'); } } };
       return null;
     }
     if (p.y > RISE - 0.5 && p.y < RISE + 0.5) {

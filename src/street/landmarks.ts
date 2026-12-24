@@ -1,13 +1,15 @@
-/** What stands above each station. Shapes are stylised, not surveyed copies of the real places. */
+/** What stands above each station: the places Barnaul is known for, modelled by eye after photographs. */
 import * as THREE from 'three';
 import { archPts, type P2 } from '../gfx/Builder';
-import { M, lamp, steel, darkSteel, bronze, gold, glass, blackMat } from '../gfx/materials';
+import { M, lamp, steel, darkSteel, bronze, gold, blackMat } from '../gfx/materials';
 import { panel, textSign, DISPLAY } from '../gfx/signs';
 import type { StationId } from '../data/network';
 import { rng } from '../core/math';
 import { GROUND as G } from '../world/layout';
 import type { StreetCtx, StreetPlan } from './Street';
-import { CELL, facade, facadeBox } from './facades';
+import { facade } from './facades';
+import { raise, type Look } from './blocks';
+import { frame } from './places';
 
 const SHOPS = ['Продукты', 'Аптека', 'Пекарня', 'Книги', 'Цветы', 'Кофейня', 'Пельменная', 'Хозтовары', 'Парикмахерская', 'Алтайский мёд', 'Ремонт обуви', 'Столовая'];
 const stone = () => M('stone', 0x8d9094, { rough: 0.6, snow: 0.9 });
@@ -16,24 +18,6 @@ const stone = () => M('stone', 0x8d9094, { rough: 0.6, snow: 0.9 });
 function letters(c: StreetCtx, text: string, x: number, y: number, z: number, w: number, h: number, ry: number, color = '#ff4a38', glow = 2.2) {
   c.add(panel(w, h, Math.min(120, 1900 / w), (g, W, H) => { g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; let s = H * 0.95; g.font = `800 ${s}px ${DISPLAY}`; s *= Math.min(1, (W * 0.98) / g.measureText(text).width); g.font = `800 ${s}px ${DISPLAY}`; g.fillText(text, W / 2, H * 0.54); }, { glow, alpha: true, double: true }), x, y, z, ry);
 }
-function columns(c: StreetCtx, x: number, z0: number, z1: number, n: number, y0: number, h: number, r: number, m: THREE.Material) {
-  for (let i = 0; i < n; i++) { const z = z0 + ((z1 - z0) * i) / (n - 1); c.b.lathe(m, x, y0, z, [[r * 1.3, 0], [r * 1.3, r * 0.5], [r, r * 0.7], [r * 0.98, h * 0.4], [r * 0.82, h - r * 1.1], [r * 1.25, h - r * 0.5], [r * 1.3, h]], 18); c.b.box(m, x, y0 + h, z, r * 2.9, r * 0.5, r * 2.9); }
-}
-function figure(c: StreetCtx, x: number, y: number, z: number, s: number, m: THREE.Material, ry: number, arm: boolean) {
-  const { b } = c;
-  b.at(x, y, z, ry, () => {
-    b.lathe(m, 0, 0, 0, [[0.34, 0], [0.33, 0.3], [0.3, 0.9], [0.27, 1.25], [0.3, 1.5], [0.22, 1.66], [0.08, 1.7]], 14); b.sphere(m, 0, 1.9, 0.02, 0.15, 14, 1.25);
-    b.tube(m, [-0.3, 1.55, 0], [-0.36, 1.1, 0.14], 0.085, 8); b.tube(m, [-0.36, 1.1, 0.14], [-0.2, 1.15, 0.34], 0.07, 8);
-    if (arm) { b.tube(m, [0.3, 1.55, 0], [0.5, 1.5, 0.4], 0.085, 8); b.tube(m, [0.5, 1.5, 0.4], [0.55, 1.68, 0.8], 0.07, 8); } else { b.tube(m, [0.3, 1.55, 0], [0.37, 1.1, 0.08], 0.085, 8); b.tube(m, [0.37, 1.1, 0.08], [0.33, 0.8, 0.2], 0.07, 8); }
-    for (const q of [-0.13, 0.13]) b.box(m, q, 0.05, 0.12, 0.2, 0.1, 0.42, { bevel: 0.03 });
-  }, s);
-}
-const fence = (c: StreetCtx, x0: number, z0: number, x1: number, z1: number, h = 1.1) => {
-  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / 0.35), m = darkSteel();
-  for (let i = 0; i <= n; i++) { const t = i / n; c.b.box(m, x0 + (x1 - x0) * t, G + h / 2, z0 + (z1 - z0) * t, 0.03, h, 0.03); }
-  for (const y of [0.15, h - 0.08]) c.b.tube(m, [x0, G + y, z0], [x1, G + y, z1], 0.025, 5);
-  c.solid(Math.min(x0, x1) - 0.08, Math.min(z0, z1) - 0.08, Math.max(x0, x1) + 0.08, Math.max(z0, z1) + 0.08, h);
-};
 /** Lit New Year tree with twinkling garlands. */
 function newYearTree(c: StreetCtx, x: number, z: number, h: number) {
   const { b } = c, green = M('snow', 0x1d4a30, { rough: 0.95, snow: 0.45 });
@@ -52,201 +36,390 @@ function newYearTree(c: StreetCtx, x: number, z: number, h: number) {
 }
 const ice = () => M('stone', 0xa9d4ea, { rough: 0.08, env: 1.6, glow: 0.12 });
 const plazaLamps = (c: StreetCtx, pts: P2[]) => { for (const [x, z] of pts) c.lampPost(x, z, 4.4); };
+type V3 = [number, number, number];
+const whitewash = () => M('plaster', 0xf6f2e8, { rough: 0.8, snow: 0.9 });
+const PI2 = Math.PI / 2;
+/** Local +z looks at the avenue from the left (-1) or from the right (1) side. */
+const face = (side: number) => (side > 0 ? -PI2 : PI2);
 
-const BUILT = {
+// ---- shared pieces; all draw in the current local frame
+/** Arched window with a frame; stands on y, looks at +z. */
+function archWindow(c: StreetCtx, x: number, y: number, z: number, w: number, h: number, frame: THREE.Material, pane: THREE.Material, bars = 1) {
+  const { b } = c, ring = (r: number, d: number): P2[] => [[-r, 0], [r, 0], ...archPts(-r, r, h - w / 2, h - w / 2 + r, 12).reverse().map(([p, q]): P2 => [p, q + d])];
+  b.shape(frame, ring(w / 2 + 0.16, 0), 0.1, x, y - 0.1, z); b.shape(pane, ring(w / 2, 0), 0.04, x, y, z + 0.09); for (let i = 1; i <= bars; i++) b.box(frame, x - w / 2 + (w * i) / (bars + 1), y + (h - w * 0.15) / 2, z + 0.14, 0.06, h - w * 0.2, 0.03); b.box(frame, x, y + (h - w / 2) * 0.98, z + 0.14, w, 0.06, 0.03);
+}
+function cross(c: StreetCtx, x: number, y: number, z: number, h: number) {
+  const { b } = c, g = gold(); b.box(g, x, y + h / 2, z, h * 0.06, h, h * 0.06); b.box(g, x, y + h * 0.68, z, h * 0.5, h * 0.06, h * 0.05); b.box(g, x, y + h * 0.84, z, h * 0.26, h * 0.05, h * 0.05); b.box(g, x, y + h * 0.36, z, h * 0.3, h * 0.05, h * 0.05, { rz: 0.42 });
+}
+/** Onion dome of radius r; returns the height of its tip. */
+function onion(c: StreetCtx, m: THREE.Material, x: number, y: number, z: number, r: number, tall = 1): number {
+  c.b.lathe(m, x, y, z, [[r * 0.84, 0], [r * 0.97, r * 0.22], [r, r * 0.45], [r * 0.95, r * 0.72], [r * 0.8, r * 1.0], [r * 0.56, r * 1.26 * tall], [r * 0.3, r * 1.5 * tall], [r * 0.12, r * 1.76 * tall], [r * 0.05, r * 2.0 * tall]], 32); return y + r * 2 * tall;
+}
+/** Row of columns with an entablature and an optional gable; stands on y, looks at +z. */
+function portico(c: StreetCtx, w: number, h: number, n: number, o: { depth?: number; gable?: number; band?: number; wall?: THREE.Material; fluted?: boolean; r?: number } = {}) {
+  const { b } = c, m = whitewash(), d = o.depth ?? 3.2, r = o.r ?? h * 0.055, band = o.band ?? 1.1;
+  for (let i = 0; i < 4; i++) b.box(stone(), 0, 0.1 + i * 0.2 - 0.02, d / 2 + (3 - i) * 0.17, w + 1.4 + (3 - i) * 0.34, 0.2, d + 1.6 + (3 - i) * 0.34);
+  for (let i = 0; i < n; i++) { const x = -w / 2 + r * 1.4 + ((w - r * 2.8) * i) / (n - 1); b.lathe(m, x, 0.8, d - r, [[r * 1.4, 0], [r * 1.4, r * 0.5], [r, r * 0.8], [r * 0.98, h * 0.4], [r * 0.84, h - r * 1.1], [r * 1.25, h - r * 0.5], [r * 1.35, h]], 20); b.box(m, x, 0.8 + h, d - r, r * 2.9, r * 0.6, r * 2.9); if (o.fluted) for (let k = 0; k < 10; k++) { const a = (k * Math.PI) / 5; b.tube(m, [x + Math.cos(a) * r, 1.2, d - r + Math.sin(a) * r], [x + Math.cos(a) * r * 0.86, h + 0.3, d - r + Math.sin(a) * r * 0.86], r * 0.12, 4); } }
+  const y = 0.9 + h + r * 0.3; b.box(o.wall ?? m, 0, y + band / 2, d / 2 - 0.1, w + 0.3, band, d + 0.4); b.box(m, 0, y + band + 0.1, d / 2, w + 1.0, 0.28, d + 0.9, { bevel: 0.05 });
+  if (o.gable) { const g = o.gable; b.shape(m, [[-w / 2 - 0.5, 0], [w / 2 + 0.5, 0], [0, g]], d, 0, y + band + 0.22, -0.2); b.shape(o.wall ?? m, [[-w / 2 + 1.0, 0], [w / 2 - 1.0, 0], [0, g * 0.72]], 0.06, 0, y + band + 0.45, d - 0.2); for (const s of [-1, 1]) b.box(M('metal', 0x7a8288, { snow: 1, rough: 0.7 }), (s * (w / 2 + 0.5)) / 2, y + band + 0.3 + g / 2, d / 2 - 0.1, Math.hypot(w / 2 + 0.6, g) + 0.2, 0.12, d + 0.5, { rz: -s * Math.atan2(g, w / 2 + 0.5) }); }
+  return y + band;
+}
+/** Clipped leafless hedge: dense twigs over a low bank of snow. */
+function hedge(c: StreetCtx, x0: number, z0: number, x1: number, z1: number) {
+  const { b, r } = c, m = M('wood', 0x5a4a3e, { rough: 0.95, snow: 0.8 }), n = Math.round((x1 - x0 + z1 - z0) / 0.09), long = x1 - x0 > z1 - z0;
+  b.span(M('snow', 0xf1f5fa, { rough: 0.9 }), x0 - 0.15, G - 0.1, z0 - 0.15, x1 + 0.15, G + 0.2, z1 + 0.15, { bevel: 0.14 });
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = long ? x0 + (x1 - x0) * t : x0 + (x1 - x0) * r(), z = long ? z0 + (z1 - z0) * r() : z0 + (z1 - z0) * t; for (let k = 0; k < 3; k++) b.tube(m, [x, G + 0.05, z], [x + (r() - 0.5) * 0.9, G + 0.42 + r() * 0.24, z + (r() - 0.5) * 0.9], 0.011, 3); }
+  c.solid(x0, z0, x1, z1, 0.8);
+}
+/** Railing with posts, as along the tram tracks. */
+const rails = (c: StreetCtx, x: number, z0: number, z1: number) => { for (let z = z0; z < z1; z += 2.4) { for (const y of [0.45, 0.95]) c.b.box(steel(), x, G + y, z + 1.2, 0.05, 0.05, 2.3); for (let k = 0; k < 4; k++) c.b.box(steel(), x, G + 0.5, z + 0.3 + k * 0.6, 0.03, 1.0, 0.03); } c.solid(x - 0.08, z0, x + 0.08, z1, 1.1); };
+const flags = (c: StreetCtx, x: number, z: number, n: number) => { for (let i = 0; i < n; i++) { const q = z + (i - (n - 1) / 2) * 2.6; c.b.cyl(steel(), x, G + 4.5, q, 0.07, 0.045, 9, 8); ['#f4f5f6', '#1d4fa8', '#d12a24'].forEach((col, k) => c.b.box(M(null, col, { rough: 0.8, double: true }), x, G + 8.3 - k * 0.42, q + 1.0, 0.04, 0.42, 1.9)); } };
+/** A row of parked cars, nose to the kerb. */
+const parking = (c: StreetCtx, x: number, z0: number, z1: number, ry: number, fill = 0.7) => { for (let z = z0; z <= z1; z += 2.9) if (c.r() < fill) c.car(x + (c.r() - 0.5) * 0.5, z, ry + (c.r() - 0.5) * 0.08 + (c.r() < 0.5 ? Math.PI : 0)); };
+/** People in bronze or stone: coat to the knees, head, arms. */
+function statue(c: StreetCtx, x: number, y: number, z: number, h: number, m: THREE.Material, ry: number, cape = false) {
+  const { b } = c, s = h / 1.8;
+  b.at(x, y, z, ry, () => {
+    for (const q of [-0.11, 0.11]) { b.tube(m, [q, 0, 0.02 + q * 0.4], [q * 0.9, 0.86, 0], 0.085, 10); b.box(m, q, 0.04, 0.08 + q * 0.4, 0.12, 0.08, 0.3, { bevel: 0.02 }); }
+    b.lathe(m, 0, 0, 0, [[0.27, 0.52], [0.24, 0.8], [0.2, 1.05], [0.23, 1.3], [0.2, 1.46], [0.08, 1.52], [0.065, 1.58]], 16); b.sphere(m, 0, 1.69, 0.015, 0.105, 16, 1.22); b.box(m, 0, 1.66, 0.11, 0.03, 0.05, 0.04, { bevel: 0.01 });
+    b.tube(m, [-0.22, 1.4, 0], [-0.3, 1.12, 0.02], 0.062, 9); b.tube(m, [-0.3, 1.12, 0.02], [-0.22, 0.88, 0.14], 0.052, 9); b.sphere(m, -0.21, 0.86, 0.15, 0.05, 9); b.tube(m, [0.22, 1.4, 0], [0.31, 1.13, 0.04], 0.062, 9); b.tube(m, [0.31, 1.13, 0.04], [0.16, 1.2, 0.2], 0.052, 9); b.sphere(m, 0.15, 1.21, 0.21, 0.05, 9);
+    if (cape) for (let i = 0; i < 9; i++) { const a = Math.PI * (0.05 + (i / 8) * 0.9), px = Math.cos(a), pz = -Math.sin(a); b.tube(m, [px * 0.2, 1.46, pz * 0.1], [px * 0.38 + 0.1, 0.42 + 0.08 * Math.sin(i * 2.1), pz * 0.34 - 0.04], 0.085, 6); }
+  }, s);
+}
+/** Clock face on a wall, showing the visitor's own time. */
+const dial = (size: number, bg: string, ink: string) => panel(size, size, 110, (g, W) => { g.translate(W / 2, W / 2); g.fillStyle = bg; g.beginPath(); g.arc(0, 0, W * 0.49, 0, 7); g.fill(); g.strokeStyle = ink; g.lineCap = 'round'; for (let i = 0; i < 12; i++) { g.lineWidth = W * (i % 3 ? 0.02 : 0.04); g.beginPath(); g.moveTo(0, -W * 0.45); g.lineTo(0, -W * 0.37); g.stroke(); g.rotate(Math.PI / 6); } const d = new Date(), h = (a: number, l: number, k: number) => { g.save(); g.rotate(a); g.lineWidth = W * k; g.beginPath(); g.moveTo(0, W * 0.05); g.lineTo(0, -W * l); g.stroke(); g.restore(); }; h(((d.getHours() % 12) + d.getMinutes() / 60) * (Math.PI / 6), 0.24, 0.045); h((d.getMinutes() * Math.PI) / 30, 0.38, 0.03); }, { glow: 1.3, alpha: true });
+
+// ---- the landmarks
+
+/** Lenin avenue 82: the grey house with two loggias, a clock and a spire over Oktyabrya square. */
+function spireHouse(c: StreetCtx) {
+  const { b } = c, blk = c.find('spire'), xs = blk.p.map((p) => p[0]), z = Math.min(...blk.p.map((p) => p[1])), x0 = Math.min(...xs), x1 = Math.max(...xs), W = x1 - x0, grey = M('plaster', 0x86837c, { rough: 0.85, snow: 0.8 }), dark = M('stone', 0x5e5c58, { rough: 0.8, tile: 1.2 }), wh = whitewash(), pane = lamp(0xffd9a0, 1.0), top = 14.4;
+  raise(c, blk, { style: 'stalin', color: '#8d8a83', roof: 'hip', roofColor: 0x6f777c, trim: 0xb9b5ab, fh: 3.4 }, true);
+  b.at((x0 + x1) / 2, G, z, Math.PI, () => {
+    // Rusticated ground floor with arched shop windows.
+    b.box(dark, 0, 2.2, 0.12, W, 4.4, 0.24); b.box(wh, 0, 4.5, 0.22, W + 0.3, 0.26, 0.5, { bevel: 0.05 }); for (let x = -W / 2 + 3.2; x <= W / 2 - 3; x += 4.3) if (Math.abs(x) > 1.6) archWindow(c, x, 0.7, 0.24, 2.6, 3.2, M(null, 0xd9d4c8, { rough: 0.6 }), pane, 2);
+    archWindow(c, 0, 0.1, 0.26, 2.2, 3.9, wh, M(null, 0x4a2f20, { rough: 0.5 }), 1);
+    ([['ПРОДУКТЫ', -13.5], ['АПТЕКА', 9.5], ['КНИГИ', 20]] as const).forEach(([t, x]) => c.add(textSign(t.length * 0.62, 0.62, t, { bg: 'rgba(0,0,0,0)', fg: '#ffcf3a', glow: 2, align: 'center', font: DISPLAY }), (x0 + x1) / 2 - x, G + 4.05, z - 0.34, Math.PI));
+    // Two half-round bays that end in open loggias.
+    for (const s of [-1, 1]) {
+      const X = s * 5.2; b.cyl(grey, X, 4.6 + (top - 4.6) / 2, 0.3, 2.3, 2.3, top - 4.6, 8, { ry: Math.PI / 8 }); for (let f = 0; f < 3; f++) for (const a of [-0.785, 0, 0.785]) { const y = 6.2 + f * 3.3; b.box(wh, X + Math.sin(a) * 2.13, y, 0.3 + Math.cos(a) * 2.13, 1.15, 1.9, 0.08, { ry: a }); b.box(f % 2 ? pane : M(null, 0x24303a, { rough: 0.15, env: 1.4 }), X + Math.sin(a) * 2.17, y, 0.3 + Math.cos(a) * 2.17, 0.9, 1.6, 0.08, { ry: a }); }
+      for (const [y, r] of [[4.7, 2.5], [top + 0.05, 2.65], [top + 3.25, 2.75]] as const) b.cyl(wh, X, y, 0.3, r, r, 0.3, 8, { ry: Math.PI / 8 }); for (let k = 0; k < 8; k++) { const a = k * 0.785 + 0.39; b.cyl(wh, X + Math.cos(a) * 2.1, top + 1.7, 0.3 + Math.sin(a) * 2.1, 0.17, 0.15, 3, 10); b.box(wh, X + Math.cos(a + 0.39) * 1.95, top + 0.75, 0.3 + Math.sin(a + 0.39) * 1.95, 0.08, 0.9, 1.5, { ry: -(a + 0.39) }); } b.cyl(grey, X, top + 1.7, 0.3, 1.25, 1.25, 3, 8); b.cyl(M('metal', 0x6f777c, { snow: 0.9 }), X, top + 3.75, 0.3, 2.7, 0.3, 0.8, 8, { ry: Math.PI / 8 });
+      // Attics over the corner parts of the front.
+      b.box(grey, s * (W / 2 - 5.2), top + 0.9, -1.6, 9.6, 2.2, 3.4); b.box(wh, s * (W / 2 - 5.2), top + 2.1, -1.6, 10.2, 0.3, 3.9, { bevel: 0.05 }); for (const q of [-3, 0, 3]) b.box(q ? M(null, 0x24303a, { rough: 0.15 }) : pane, s * (W / 2 - 5.2) + q, top + 0.95, 0.12, 1.1, 1.1, 0.05);
+    }
+    // Clock tower.
+    b.box(grey, 0, top + 3.6, -1.7, 5.4, 7.6, 5.4); b.box(wh, 0, top + 1.0, 1.05, 5.0, 0.2, 0.3); for (let k = 0; k < 4; k++) b.box(wh, 0, top + 7.5 + k * 0.32, -1.7, 5.7 + k * 0.42, 0.34, 5.7 + k * 0.42); b.box(M('metal', 0x59605f, { snow: 0.8 }), 0, top + 8.9, -1.7, 6.6, 0.24, 6.6); b.cyl(M('metal', 0x59605f, { snow: 0.7 }), 0, top + 9.7, -1.7, 2.5, 0.8, 1.6, 8);
+    const iron = M('metal', 0x3b3634, { rough: 0.55, metal: 0.6 }); b.lathe(iron, 0, top + 10.4, -1.7, [[0.95, 0], [0.62, 0.3], [0.6, 1.5], [0.85, 1.7], [0.85, 1.95], [0.5, 2.2], [0.46, 3.6], [0.66, 3.8], [0.66, 4.0], [0.34, 4.3], [0.26, 7.5], [0.36, 7.65], [0.2, 7.9], [0.05, 14.2], [0, 14.3]], 14);
+    // Sailing ship on the tip.
+    b.shape(bronze(), [[-0.75, 0.12], [-0.5, -0.18], [0.5, -0.18], [0.9, 0.2]], 0.06, 0, top + 24.6, -1.73); b.shape(bronze(), [[-0.5, 0.25], [0.02, 0.25], [0.02, 1.15]], 0.04, 0, top + 24.6, -1.72); b.shape(bronze(), [[0.1, 0.25], [0.65, 0.3], [0.1, 1.0]], 0.04, 0, top + 24.6, -1.72);
+  });
+  for (const [dz, ry] of [[-1.05, Math.PI], [4.45, 0]] as const) { c.add(dial(2.7, '#f2c23a', '#2a2118'), (x0 + x1) / 2, G + top + 5.3, z + dz, ry); b.torus(bronze(), (x0 + x1) / 2, G + top + 5.3, z + dz, 1.36, 0.09, 36); }
+  c.halo((x0 + x1) / 2, G + top + 5, z - 2, 0x9a6a24, 14);
+}
+
+/** Yellow theatre with a six-column portico on the edge of the square. */
+function youthTheatre(c: StreetCtx) {
+  const { b } = c, blk = c.find('theatre'), x = Math.min(...blk.p.map((p) => p[0])), z = (Math.min(...blk.p.map((p) => p[1])) + Math.max(...blk.p.map((p) => p[1]))) / 2, yel = M('plaster', 0xdcb53f, { rough: 0.8, snow: 0.8 });
+  raise(c, blk, { style: 'classic', color: '#dcb53f', roof: 'flat', fh: 4.6, trim: 0xf6f2e8 }, true);
+  b.at(x + 0.2, G, z, face(1), () => {
+    b.box(yel, 0, 6.8, -2, 24, 13.6, 4); const y = portico(c, 21, 9.4, 6, { depth: 4.2, band: 2.6, wall: yel, fluted: true, r: 0.62 }); b.box(whitewash(), 0, y + 0.55, 1.6, 22.5, 0.5, 6, { bevel: 0.06 }); for (const q of [-8, -4, 0, 4, 8]) { b.box(M('wood', 0x8a5228, { rough: 0.5 }), q, 2.6, 0.05, 1.9, 3.4, 0.12); b.box(lamp(0xffd9a0, 1.1), q, 7.4, 0.05, 1.7, 2.4, 0.1); b.box(whitewash(), q, 5.3, 0.4, 2.6, 0.9, 0.5); }
+  });
+  c.add(textSign(17, 1.1, 'МОЛОДЁЖНЫЙ ТЕАТР АЛТАЯ', { bg: 'rgba(0,0,0,0)', fg: '#6a4a12', glow: 0.7, align: 'center', font: DISPLAY }), x - 4.38, G + 11.9, z, face(1));
+}
+
+/** Red-brick cathedral with a broad ribbed blue dome and a tall belfry. */
+function pokrovskyCathedral(c: StreetCtx) {
+  const { b } = c, f = frame(c.find('cathedral').p), brick = M('brick', 0xb8674a, { rough: 0.9, snow: 0.6 }), br2 = M('brick', 0x9c5038, { rough: 0.9, snow: 0.6 }), green = M('metal', 0x2f7a5a, { rough: 0.55, metal: 0.2, snow: 0.6 }), blue = M(null, 0x2a6cc4, { rough: 0.3, env: 1.3, snow: 0.35 }), wh = whitewash(), pane = lamp(0xffd9a0, 0.85);
+  const X = f.x - 3, Z = f.z, ry = Math.PI / 4;
+  b.at(X, G, Z, ry, () => {
+    // Main cube: corner piers, a big arch with three windows on every side.
+    b.box(M('stone', 0x8d8a86, { rough: 0.8 }), 0, 0.5, 0, 19, 1.0, 19); b.box(brick, 0, 6.5, 0, 17.6, 11, 17.6);
+    for (const a of [0, 1, 2, 3]) b.at(0, 0, 0, a * PI2, () => {
+      for (const q of [-7.7, 7.7]) { b.box(br2, q, 6.6, 8.9, 2.0, 11.4, 0.7); b.box(brick, q, 6.4, 9.3, 1.2, 9, 0.3); } b.shape(brick, [[-5.6, 0], ...archPts(-5.6, 5.6, 0, 4.6, 20), [5.6, 0]], 1.0, 0, 11.2, 8.3); for (const [r, d] of [[5.4, 0.5], [4.7, 0.3]] as const) { const p = archPts(-r, r, 8.4, 8.4 + r * 0.92, 18); for (let i = 0; i < 18; i++) b.tube(i % 2 ? br2 : brick, [p[i][0], p[i][1], 9.0 + d], [p[i + 1][0], p[i + 1][1], 9.0 + d], 0.24, 6); }
+      archWindow(c, 0, 4.2, 9.0, 1.7, 5.6, wh, pane); for (const q of [-2.6, 2.6]) archWindow(c, q, 4.2, 9.0, 1.4, 4.4, wh, pane); for (let q = -8.4; q <= 8.4; q += 0.7) b.box(br2, q, 11.7, 9.05, 0.34, 0.5, 0.4); b.box(brick, 0, 12.15, 8.95, 18.6, 0.4, 0.8);
+      b.quad(green, [-9.4, 12.3, 9.4], [9.4, 12.3, 9.4], [5.4, 15.2, 5.4], [-5.4, 15.2, 5.4]);
+    });
+    // Drum with tall windows, dome, gilded top.
+    b.cyl(brick, 0, 17.6, 0, 6.7, 6.7, 7.4, 32); for (const y of [14.6, 20.4, 21.2]) b.torus(br2, 0, y, 0, 6.8, 0.26, 40, { rx: PI2 }); for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; b.at(Math.sin(a) * 6.62, 15.6, Math.cos(a) * 6.62, a, () => { archWindow(c, 0, 0, 0.05, 1.25, 3.9, wh, pane); b.box(br2, 1.48, 2, 0.05, 0.42, 4.6, 0.4); }); }
+    const tip = onion(c, blue, 0, 21.4, 0, 8.0, 0.82); for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2, p = [[0.86, 0], [0.99, 0.22], [1.02, 0.45], [0.97, 0.72], [0.82, 1.0], [0.57, 1.05]] as const; for (let i = 0; i < 5; i++) b.tube(blue, [Math.cos(a) * p[i][0] * 8, 21.4 + p[i][1] * 8, Math.sin(a) * p[i][0] * 8], [Math.cos(a) * p[i + 1][0] * 8, 21.4 + p[i + 1][1] * 8, Math.sin(a) * p[i + 1][0] * 8], 0.07, 4); } onion(c, gold(), 0, tip - 0.7, 0, 0.75); cross(c, 0, tip + 0.6, 0, 3.4);
+    // Apse, side chapels, refectory.
+    b.cyl(brick, 0, 4.6, -9.5, 6, 6, 8.2, 24); b.cyl(green, 0, 9.9, -9.5, 6.5, 0.6, 2.4, 24); for (const a of [-0.8, 0, 0.8]) b.at(Math.sin(a) * -5.95, 2.8, -9.5 - Math.cos(a) * 5.95, Math.PI + a, () => archWindow(c, 0, 0, 0, 1.3, 3.8, wh, pane)); for (const s of [-1, 1]) { b.cyl(brick, s * 6.8, 13.9, 6.8, 0.9, 0.9, 1.8, 12); cross(c, s * 6.8, onion(c, blue, s * 6.8, 14.8, 6.8, 1.15), 6.8, 1.3); }
+    b.box(brick, 0, 4.9, 14.5, 12.5, 8, 11); for (const s of [-1, 1]) { b.quad(green, ...((s > 0 ? [[6.8, 8.9, 20], [6.8, 8.9, 9], [0, 11.6, 9], [0, 11.6, 20]] : [[-6.8, 8.9, 9], [-6.8, 8.9, 20], [0, 11.6, 20], [0, 11.6, 9]]) as [V3, V3, V3, V3])); for (const q of [11.5, 14.5, 17.5]) b.at(s * 6.26, 2.8, q, s * PI2, () => archWindow(c, 0, 0, 0, 1.4, 3.8, wh, pane)); }
+    // Belfry: four tiers narrowing upwards.
+    const T = 23.2; b.box(brick, 0, 6.4, T, 8.4, 12.8, 8.4); for (const s of [-1, 1]) for (const q of [-1, 1]) b.box(br2, s * 4.1, 6.4, T + q * 4.1, 1.1, 13, 1.1); b.shape(br2, [[-2.6, 0], ...archPts(-2.6, 2.6, 5.2, 7.8, 16), [2.6, 0]], 0.4, 0, 0.6, T + 4.2); archWindow(c, 0, 0.8, T + 4.6, 2.6, 4.6, wh, M('wood', 0x2f5f9a, { rough: 0.5 }), 1); b.torus(wh, 0, 9.6, T + 4.3, 0.95, 0.14, 24); b.cyl(pane, 0, 9.6, T + 4.24, 0.9, 0.9, 0.06, 24, { rx: PI2 }); b.box(br2, 0, 12.9, T, 9.2, 0.5, 9.2);
+    for (const [y, h, r] of [[13.1, 6.6, 3.7], [20, 6.4, 3.3], [26.7, 5.6, 2.9]] as const) { b.cyl(brick, 0, y + h / 2, T, r, r * 0.97, h, 8, { ry: Math.PI / 8 }); b.cyl(br2, 0, y + h, T, r + 0.5, r + 0.5, 0.42, 8, { ry: Math.PI / 8 }); b.cyl(br2, 0, y + 0.3, T, r + 0.35, r + 0.35, 0.4, 8, { ry: Math.PI / 8 }); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; b.at(Math.sin(a) * r * 0.925, y + 1.2, T + Math.cos(a) * r * 0.925, a, () => archWindow(c, 0, 0, 0, r * 0.38, h * 0.62, k % 2 ? br2 : wh, k % 2 ? brick : M(null, 0x14100e, { rough: 0.9 }), 0)); } }
+    for (const y of [22.4, 28.6]) b.lathe(bronze(), 0, y, T, [[0.9, 0], [0.75, 0.2], [0.55, 0.9], [0.2, 1.2], [0, 1.25]], 16); const t2 = onion(c, blue, 0, 32.5, T, 3.3, 0.85); onion(c, gold(), 0, t2 - 0.3, T, 0.4); cross(c, 0, t2 + 0.4, T, 2.4);
+  });
+  const cs = Math.cos(ry), sn = Math.sin(ry), q = (u: number, v: number): P2 => [X + u * cs + v * sn, Z - u * sn + v * cs]; c.world.prism([q(-9.6, -16), q(-9.6, 9.6), q(-6.4, 9.6), q(-6.4, 19), q(-4.8, 19), q(-4.8, 28.2), q(4.8, 28.2), q(4.8, 19), q(6.4, 19), q(6.4, 9.6), q(9.6, 9.6), q(9.6, -16)], G - 1, G + 30); c.halo(X + 14, G + 5, Z + 14, 0x8a5a2a, 16);
+  // Brick piers and iron rails along the street.
+  for (let z = -92; z < -34; z += 4) { if (!c.free(-33, z + 2, 1) && z > -80 && z < -60) continue; b.box(brick, -32.4, G + 1.1, z, 0.55, 2.2, 0.55); b.box(green, -32.4, G + 2.28, z, 0.72, 0.16, 0.72); b.box(brick, -32.4, G + 0.25, z + 2, 0.3, 0.5, 3.4); for (let k = 0; k < 9; k++) b.box(darkSteel(), -32.4, G + 1.15, z + 0.45 + k * 0.39, 0.03, 1.5, 0.03); b.box(darkSteel(), -32.4, G + 1.75, z + 2, 0.04, 0.05, 3.4); c.solid(-32.6, z - 0.3, -32.2, z + 4, 2); }
+}
+
+/** Znamensky church: red walls with white trim, gilded domes, belfry with a green tent roof. */
+function znamenskyChurch(c: StreetCtx) {
+  const { b } = c, f = frame(c.find('church').p), red = M('plaster', 0xc4452c, { rough: 0.8, snow: 0.6 }), wh = whitewash(), green = M('metal', 0x1f4d40, { rough: 0.5, metal: 0.3, snow: 0.6 }), pane = lamp(0xffe0a8, 0.9);
+  const piers = (w: number, h: number, z: number, n: number) => { for (let i = 0; i <= n; i++) { const x = -w / 2 + (w * i) / n; for (const d of [-0.22, 0.22]) b.box(wh, x + d, h / 2 + 0.6, z + 0.1, 0.2, h, 0.24); } b.box(wh, 0, h + 0.75, z + 0.16, w + 0.8, 0.5, 0.5, { bevel: 0.05 }); b.box(wh, 0, h * 0.44, z + 0.1, w, 0.18, 0.2); };
+  b.at(f.x, G, f.z, 0.9, () => {
+    b.box(stone(), 0, 0.3, 4, 16.4, 0.6, 39); b.box(red, 0, 5, -5, 15, 9, 15); b.box(red, 0, 4.2, 8, 12, 7.4, 12); b.box(red, 0, 9, 19, 7, 17, 7);
+    for (const s of [0, 1, 2, 3]) b.at(0, 0, -5, s * PI2, () => { piers(15, 8.7, 7.5, 5); for (const x of [-4.5, 0, 4.5]) { archWindow(c, x, 1.7, 7.52, 1.5, 3.8, wh, pane); b.shape(wh, archPts(-1.7, 1.7, 0, 1.5, 12), 0.3, x, 9.5, 7.3); b.shape(red, archPts(-1.35, 1.35, 0, 1.2, 12), 0.1, x, 9.52, 7.6); } b.quad(green, [-8, 9.9, 8], [8, 9.9, 8], [3, 12.4, 3], [-3, 12.4, 3]); });
+    for (const s of [-1, 1]) b.at(0, 0, 8, s * PI2, () => { piers(12, 7.1, 6, 4); for (const x of [-4, 0, 4]) archWindow(c, x, 1.6, 6.02, 1.3, 3.2, wh, pane); b.quad(green, [-6.4, 8, 6.5], [6.4, 8, 6.5], [6.4, 10.2, 0], [-6.4, 10.2, 0]); }); for (const x of [-4.2, 0, 4.2]) { b.cyl(red, x, 3.8, -12.8, 2.3, 2.3, 6.4, 18); b.cyl(green, x, 7.6, -12.8, 2.6, 0.3, 1.4, 18); archWindow(c, x, 2, -15.2, 0.9, 2.6, wh, pane, 0); }
+    const drum = (x: number, z: number, r: number, y: number, h: number) => { b.cyl(red, x, y + h / 2, z, r, r, h, 20); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; b.at(x + Math.sin(a) * r, y + h * 0.18, z + Math.cos(a) * r, a, () => archWindow(c, 0, 0, 0, r * 0.36, h * 0.62, wh, pane, 0)); } b.torus(wh, x, y + h, z, r + 0.05, r * 0.09, 26, { rx: PI2 }); const t = onion(c, gold(), x, y + h, z, r * 1.24, 1.05); cross(c, x, t - r * 0.2, z, r * 1.25); };
+    drum(0, -5, 2.9, 11.4, 6.2); for (const s of [-1, 1]) for (const q of [-1, 1]) drum(s * 5.2, -5 + q * 5.2, 1.15, 10.4, 3.2);
+    // Belfry.
+    for (const s of [0, 1, 2, 3]) b.at(0, 0, 19, s * PI2, () => { for (const [y, h] of [[0.6, 8], [9, 8.2]] as const) { for (const x of [-3.1, 3.1]) b.box(wh, x, y + h / 2, 3.55, 0.5, h, 0.25); b.box(wh, 0, y + h, 3.6, 7.9, 0.4, 0.6, { bevel: 0.05 }); } archWindow(c, 0, 1.2, 3.52, 2.2, 5, wh, s ? pane : M('wood', 0x5a3420, { rough: 0.5 })); archWindow(c, 0, 10.4, 3.52, 2.4, 5, wh, M(null, 0x17120f, { rough: 0.9 }), 0); archWindow(c, 0, 18.6, 2.82, 1.8, 3.8, wh, M(null, 0x17120f, { rough: 0.9 }), 0); }); b.box(red, 0, 20.6, 19, 5.6, 6, 5.6); b.box(wh, 0, 23.7, 19, 6.6, 0.45, 6.6, { bevel: 0.06 }); b.cyl(green, 0, 29.6, 19, 3.9, 0.35, 11.4, 8, { ry: Math.PI / 8 }); for (let k = 0; k < 4; k++) b.at(0, 0, 19, k * PI2, () => { b.box(wh, 0, 26.6, 2.75, 1.1, 1.8, 0.8); b.shape(green, [[-0.8, 0], [0.8, 0], [0, 0.8]], 0.9, 0, 27.5, 2.3); }); cross(c, 0, onion(c, gold(), 0, 35.1, 19, 0.6) - 0.1, 19, 2.6);
+  }, 0.95);
+  const cs = Math.cos(0.9), sn = Math.sin(0.9), q = (u: number, v: number): P2 => [f.x + u * cs + v * sn, f.z - u * sn + v * cs]; c.world.prism([q(-8, -15), q(-8, 23), q(8, 23), q(8, -15)], G - 1, G + 30); c.halo(f.x + 12, G + 6, f.z + 10, 0x9a6a30, 18);
+}
+
+/** Transmash culture house: yellow, five tall windows between white pilasters, a stepped gable. */
+function cultureHouse(c: StreetCtx) {
+  const { b } = c, blk = c.find('culture'), xs = blk.p.map((p) => p[0]), zs = blk.p.map((p) => p[1]), x = Math.min(...xs), z = (Math.min(...zs) + Math.max(...zs)) / 2, W = Math.max(...zs) - Math.min(...zs) + 4, yel = M('plaster', 0xe2ad4c, { rough: 0.85, snow: 0.8 }), wh = whitewash(), pane = lamp(0xffd49a, 0.75), dk = M(null, 0x2a2622, { rough: 0.5 });
+  raise(c, blk, { style: 'classic', color: '#d9a548', roof: 'hip', fh: 2.9, trim: 0xf6f2e8 }, false); c.world.prism(blk.p, G - 1, G + 12);
+  b.at(x, G, z, face(1), () => {
+    for (let i = 0; i < 3; i++) b.box(stone(), 0, 0.17 + i * 0.32, 3.4 - i * 0.6, W + 5 - i * 1.2, 0.34, 7); b.box(yel, 0, 7.2, -1.5, W * 0.6, 12.6, 5); for (const s of [-1, 1]) b.box(yel, s * W * 0.4, 6.2, -2, W * 0.2, 10.6, 5);
+    // Gable with a broken white cornice.
+    const g = W * 0.3; b.shape(yel, [[-g, 0], [g, 0], [g, 1.0], [g * 0.45, 1.6], [0, 3.9], [-g * 0.45, 1.6], [-g, 1.0]], 1.0, 0, 13.4, 0); for (const s of [-1, 1]) { b.tube(wh, [s * (g + 0.2), 14.5, 1.0], [s * g * 0.45, 15.1, 1.0], 0.22, 6); b.tube(wh, [s * g * 0.45, 15.1, 1.0], [0, 17.5, 1.0], 0.22, 6); }
+    b.box(wh, 0, 11.0, 1.1, W * 0.6 + 0.6, 0.34, 0.5, { bevel: 0.06 }); b.box(wh, 0, 13.3, 1.06, W * 0.6 + 0.5, 0.24, 0.34);
+    for (let i = 0; i < 6; i++) { const q = (i - 2.5) * 3.5; b.box(wh, q, 5.9, 1.15, 0.85, 8.8, 0.35); b.box(wh, q, 10.4, 1.25, 1.15, 0.45, 0.6, { bevel: 0.05 }); b.box(wh, q, 1.7, 1.2, 1.1, 0.5, 0.5); } for (let i = 0; i < 5; i++) { const q = (i - 2) * 3.5; b.box(dk, q, 5.9, 1.02, 2.0, 8, 0.06); b.box(pane, q, 5.9, 1.05, 1.8, 7.8, 0.04); for (const e of [-0.3, 0.3]) b.box(dk, q + e, 5.9, 1.09, 0.08, 7.8, 0.04); for (let k = 0; k < 5; k++) b.box(dk, q, 3.2 + k * 1.4, 1.09, 1.8, 0.08, 0.04); }
+    for (const s of [-1, 1]) {
+      const X = s * W * 0.255; b.box(wh, X, 7.7, 1.05, 2.6, 2.4, 0.1); b.box(pane, X, 7.7, 1.1, 2.1, 1.9, 0.06); b.box(dk, X, 7.7, 1.14, 0.08, 1.9, 0.04); b.box(M('wood', 0x7a4a2a, { rough: 0.5 }), X, 2.4, 1.05, 1.8, 2.8, 0.1); b.box(wh, X, 4.1, 1.35, 2.8, 0.2, 0.9);
+      // Wings: niche, medallion, pilasters, balustrade.
+      const V = s * W * 0.4; archWindow(c, V, 2.2, 0.52, 2.1, 5.2, wh, yel, 0); b.torus(wh, V, 8.7, 0.6, 0.85, 0.13, 28); b.sphere(wh, V, 8.7, 0.55, 0.42, 14); for (const e of [-W * 0.085, W * 0.085]) b.box(wh, V + e, 5.8, 0.6, 0.6, 9.2, 0.24); b.box(wh, V, 10.6, 0.7, W * 0.2 + 0.6, 0.36, 0.6, { bevel: 0.06 }); for (let k = -4; k <= 4; k++) b.box(wh, V + k * 0.95, 12.0, 0.35, 0.3, 0.9, 0.3); b.box(wh, V, 12.5, 0.35, W * 0.2, 0.2, 0.45);
+    }
+  });
+  c.solid(x - 7.2, z - W / 2 - 2.5, x, z + W / 2 + 2.5, 1.0); c.claim(36, z - 32, x, z + 34);
+}
+
+/** The station: a long glazed hall under a ribbed concrete roof, name in red letters. */
+function railwayStation(c: StreetCtx) {
+  const { b } = c, blk = c.find('station'), f = frame(blk.p), conc = M('concrete', 0xb5b1a8, { rough: 0.85, snow: 0.8 }), gl = facade('glass', '#4d7488');
+  raise(c, blk, { style: 'glass', color: '#4d7488', roof: 'flat', fh: 4.4 }, false); c.world.prism(blk.p, G - 1, G + 12);
+  b.at(f.x, G, f.z, f.ry + Math.PI, () => {
+    const s = 1, L = f.w; b.box(conc, 0, 11.2, 0, L + 5, 4.6, f.d + 7); for (let x = -L / 2 - 2.2; x <= L / 2 + 2.2; x += 1.25) for (const q of [-1, 1]) b.box(conc, x, 11.2, q * (f.d / 2 + 3.65), 0.42, 5.2, 0.5, { bevel: 0.06 }); b.box(M('snow', 0xf1f5fa), 0, 13.7, 0, L + 5.4, 0.4, f.d + 7.6); for (let x = -L / 2 + 4; x < L / 2; x += 8) for (const q of [-1, 1]) b.cyl(conc, x, 4.6, q * (f.d / 2 + 2.6), 0.4, 0.4, 9, 14); b.box(lamp(0xffe9c6, 1.6), 0, 8.8, s * (f.d / 2 + 2), L, 0.06, 1.2); void gl;
+    for (const q of [-18, 0, 18]) { b.box(darkSteel(), q, 3.5, f.d / 2 + 2.4, 9, 0.35, 4.2); b.box(lamp(0xffe2b0, 1.8), q, 1.9, f.d / 2 + 0.2, 7.5, 3, 0.1); for (let k = -3; k <= 3; k++) b.box(darkSteel(), q + k * 1.2, 1.9, f.d / 2 + 0.28, 0.08, 3, 0.06); }
+  });
+  const nx = Math.sin(f.ry + Math.PI), nz = Math.cos(f.ry + Math.PI); letters(c, 'БАРНАУЛ', f.x + nx * (f.d / 2 + 2.5), G + 16.1, f.z + nz * (f.d / 2 + 2.5), 26, 3.4, f.ry + Math.PI, '#ff4a38', 2.6); c.halo(f.x + nx * 22, G + 16, f.z + nz * 22, 0x8a1a10, 22);
+}
+
+/** Memorial of Glory: tall stele, the mother seeing her son off, curved walls with names, eternal flame. */
+function gloryMemorial(c: StreetCtx, X: number, Z: number) {
+  const { b } = c, dark = M('metal', 0x3a3a38, { rough: 0.6, metal: 0.5, snow: 0.25 }), conc = M('concrete', 0x8f8d88, { rough: 0.9, snow: 0.7 }), pink = M('paving', 0xd99a98, { rough: 0.9 }), br = M('metal', 0x39423e, { rough: 0.5, metal: 0.7, snow: 0.4 });
+  c.pave(X - 32, Z - 30, X + 30, Z + 30, pink); for (let i = 0; i < 3; i++) b.box(stone(), X, G + 0.12 + i * 0.22, Z, 17 - i * 2.4, 0.24, 11 - i * 1.6);
+  b.shape(conc, [[-2.1, 0], [2.1, 0], [2.6, 27], [-2.0, 25.6]], 1.5, X - 1.5, G + 0.7, Z - 0.75, { ry: PI2 }); for (const e of [-1, 1]) for (let k = 0; k < 30; k++) for (let i = 0; i < 3; i++) b.box(dark, X - 0.75 + e * 0.78, G + 2 + k * 0.82, Z + (i - 1) * 1.25 + 0.12 * Math.sin(k * 1.7), 0.12 + 0.1 * Math.abs(Math.sin(k * 2.3 + i)), 0.76, 1.18, { bevel: 0.02 });
+  b.box(stone(), X + 4.4, G + 1.5, Z + 1.2, 2.6, 1.9, 3.2, { bevel: 0.08 }); statue(c, X + 4.4, G + 2.4, Z + 0.55, 5.2, br, PI2); statue(c, X + 4.7, G + 2.4, Z + 1.9, 4.8, br, PI2 + 0.7, true); c.solid(X - 8, Z - 5.5, X + 8, Z + 5.5, 1);
+  // Walls of names on an arc, with niches of light.
+  for (let k = 0; k < 9; k++) { const a = Math.PI + (k - 4) * 0.2, R = 27, x = X + Math.cos(a) * R, z = Z + Math.sin(a) * R, h = 4.2 - (k % 2) * 0.35; b.at(x, G, z, -a - PI2, () => { b.box(conc, 0, h / 2, 0, 5.3, h, 0.7); b.box(dark, 0, h / 2 + 0.1, 0.38, 4.9, h - 0.5, 0.1); for (let i = 0; i < 9; i++) b.box(M('metal', 0x6d675c, { rough: 0.5, metal: 0.6 }), 0, 0.7 + i * 0.36, 0.44, 4.4, 0.1, 0.03); }); const s = Math.abs(Math.sin(a)) * 2.7 + 0.4, w = Math.abs(Math.cos(a)) * 0.5 + Math.abs(Math.sin(a)) * 2.5 + 0.3; c.solid(x - w, z - Math.max(s, 2.6 * Math.abs(Math.cos(a))), x + w, z + Math.max(s, 2.6 * Math.abs(Math.cos(a))), 4); }
+  const fx = X + 11, st: P2[] = Array.from({ length: 10 }, (_, i) => { const a = PI2 + (i * Math.PI) / 5, q = i % 2 ? 0.45 : 1.1; return [Math.cos(a) * q, Math.sin(a) * q]; }); b.box(M('stone', 0x4a2f2c, { rough: 0.35 }), fx, G + 0.25, Z, 3, 0.5, 3, { bevel: 0.05 }); b.shape(bronze(), st, 0.2, fx, G + 0.52, Z, { rx: -PI2 });
+  const fl = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 9), lamp(0xff8a2a, 5)); c.add(fl, fx, G + 1.2, Z); c.tick.push((t) => { fl.scale.set(1 + Math.sin(t * 13) * 0.12, 1 + Math.sin(t * 9.3) * 0.2 + Math.sin(t * 17) * 0.1, 1 + Math.cos(t * 11) * 0.12); }); c.halo(fx, G + 1.4, Z, 0xff8a30, 5); c.solid(fx - 1.5, Z - 1.5, fx + 1.5, Z + 1.5, 0.6);
+}
+
+/** T-34 on a sloping plinth behind a low fence of rings. */
+function tank(c: StreetCtx, X: number, Z: number) {
+  const { b } = c, gr = M('metal', 0x4b5a3a, { rough: 0.6, metal: 0.3, snow: 0.6 }), tr = M('ribbed', 0x2b2d2a, { rough: 0.8, metal: 0.4 });
+  b.shape(M('concrete', 0xa9a6a0, { snow: 0.8 }), [[-5, 0], [5, 0], [4.4, 1.9], [-4.4, 1.2]], 4.4, X, G, Z - 2.2); b.at(X, G + 1.62, Z, PI2, () => {
+    for (const s of [-1, 1]) { b.shape(tr, [[-2.9, 0.35], [-2.5, 0], [2.4, 0], [3.0, 0.5], [2.8, 0.9], [-2.8, 0.9]], 0.5, s * 1.25 - 0.25, 0, 0, { ry: PI2 }); for (let k = 0; k < 5; k++) b.cyl(gr, s * 1.52, 0.42, -2 + k * 1.02, 0.4, 0.4, 0.1, 18, { rz: PI2 }); }
+    b.shape(gr, [[-3.0, 0.5], [-2.6, 1.3], [1.7, 1.3], [3.0, 0.55], [2.6, 0.35], [-2.8, 0.35]], 2.0, -1.0, 0, 0, { ry: PI2 }); b.cyl(gr, 0, 1.68, -0.2, 1.15, 0.85, 0.8, 12); b.cyl(gr, 0.3, 2.18, -0.5, 0.32, 0.32, 0.25, 14); b.tube(gr, [0, 1.75, 0.7], [0, 2.1, 4.4], 0.085, 10); b.box(gr, 0, 1.72, 0.95, 0.6, 0.5, 0.5, { bevel: 0.1 }); for (const s of [-1, 1]) b.cyl(gr, s * 1.45, 1.05, -2.2, 0.2, 0.2, 0.9, 12, { rx: PI2 });
+  }); c.solid(X - 5, Z - 2.4, X + 5, Z + 2.4, 3); for (const z of [Z - 5, Z + 5]) for (let x = X - 8; x <= X + 8; x += 1.0) { b.torus(darkSteel(), x, G + 0.55, z, 0.3, 0.03, 18); b.box(darkSteel(), x + 0.5, G + 0.5, z, 0.05, 1.0, 0.05); }
+}
+
+/** Government house: long white front with red panels between pilasters, coat of arms and flag. */
+function government(c: StreetCtx, X: number, Z: number, W: number) {
+  const { b } = c, wh = M('plaster', 0xeceae4, { rough: 0.75, snow: 0.9 }), red = M('plaster', 0xc2463c, { rough: 0.7 }), pane = lamp(0xffdca8, 0.7), dk = M(null, 0x24303a, { rough: 0.15, env: 1.4 });
+  b.at(X, G, Z, face(-1), () => {
+    b.box(wh, 0, 10, -9, W, 20, 18); b.box(stone(), 0, 0.9, -8.8, W + 0.8, 1.8, 18.8); const n = Math.round(W / 3.3); for (let i = 0; i <= n; i++) b.box(wh, -W / 2 + (W * i) / n, 10.6, 0.25, 0.95, 17, 0.6);
+    for (let i = 0; i < n; i++) { const x = -W / 2 + (W * (i + 0.5)) / n; for (let f = 0; f < 5; f++) { const y = 3.6 + f * 3.45; b.box(c.r() < 0.5 ? pane : dk, x, y, 0.06, 1.5, 1.9, 0.1); b.box(wh, x, y, 0.12, 0.07, 1.9, 0.05); if (f < 4) b.box(red, x, y + 1.72, 0.05, 2.2, 1.35, 0.1); } }
+    b.box(wh, 0, 19.7, 0.1, W + 1.6, 0.9, 1.6, { bevel: 0.1 }); b.box(wh, 0, 20.8, -8.8, W + 0.6, 1.4, 18); for (let i = -30; i <= 30; i++) b.box(wh, (i * W) / 62, 21.4, 0.1, 0.5, 1.0, 0.3);
+    b.box(wh, 0, 23, -1.2, 9, 3.4, 2.4, { bevel: 0.1 }); b.cyl(wh, 0, 24.6, -1.2, 2.6, 2.6, 2.3, 30, { rx: PI2 }); b.cyl(gold(), 0, 24.6, 0.02, 1.7, 1.7, 0.16, 28, { rx: PI2 }); b.cyl(M(null, 0x2a5fa8, { rough: 0.4 }), 0, 24.8, 0.12, 1.1, 1.1, 0.1, 24, { rx: PI2 }); b.cyl(steel(), 0, 31, -1.2, 0.1, 0.06, 10, 8); ['#f4f5f6', '#1d4fa8', '#d12a24'].forEach((q, i) => b.box(M(null, q, { rough: 0.8, double: true }), 1.6, 35 - i * 0.7, -1.2, 3.1, 0.7, 0.05));
+    b.box(stone(), 0, 0.4, 3, 24, 0.8, 6); for (let i = 0; i < 6; i++) b.cyl(wh, (i - 2.5) * 3.6, 4.2, 4.6, 0.45, 0.42, 6.8, 18); b.box(wh, 0, 8, 2.8, 21, 1.0, 5.6, { bevel: 0.06 }); for (const x of [-4, 0, 4]) b.box(M('wood', 0x5a3420, { rough: 0.5 }), x, 2.4, 0.16, 2.2, 3.4, 0.12);
+  }); c.solid(X - 18, Z - W / 2, X + 6, Z + W / 2, 20);
+}
+
+const YARD: StreetPlan['yard'] = ['bare', 'bare', 'poplar', 'birch', 'spruce'];
+const L = (style: Look['style'], color: string, o: Partial<Look> = {}): Look => ({ style, color, ...o });
+const PINK = L('stalin', '#d99a88', { roof: 'hip', balconies: 'iron' }), YELLOW = L('stalin', '#e0c488', { roof: 'hip', balconies: 'iron' }), ORANGE = L('stalin', '#dd9058', { roof: 'hip', balconies: 'iron' }), GREY = L('stalin', '#a09a8e', { roof: 'hip', balconies: 'iron' }), RED = L('brick', '#a4523c', { roof: 'hip', fh: 3.1 });
+
+export const PLANS: Record<StationId, StreetPlan> = {
   rechnoy: {
-    plaza: 26, bus: 'Речной вокзал', cars: 8, west: ['stalin', 'brick'], east: ['brick', 'stalin'], floors: [3, 5], trees: 'bare', backdrop: 'panel', backFloors: [5, 9], shops: ['Рыба', 'Чай', ...SHOPS],
+    bus: 'Речной вокзал', cars: 10, trees: 'bare', yard: YARD, shops: SHOPS, spawn: [-40, -112, -116, -156], own: ['church', 'chapel', 'terminal', 'hallA', 'hallB'], roadEnd: 96, limit: [92, 92], looks: { brick: RED },
     build(c) {
-      const { b, r } = c;
-      // Embankment, frozen Ob and the far bank.
-      b.span(M('stone', 0x9da3a8, { rough: 0.7, snow: 0.8 }), 57, G - 6, -200, 57.8, G + 0.3, 40);
-      b.floor(M('snow', 0xdfe9f3, { rough: 0.75 }), 57.8, -260, 330, 120, G - 4);
-      for (let i = 0; i < 46; i++) { const x = 64 + r() * 120, z = -210 + r() * 260, s = 2 + r() * 9; b.at(x, G - 3.98, z, r() * 3, () => b.floor(M(null, 0x8fb0c6, { rough: 0.12, env: 1.4 }), -s, -s * 0.35, s, s * 0.35, 0)); }
-      for (let i = 0; i < 90; i++) c.tree('bare', 190 + r() * 30, -240 + i * 3.6, 0.7 + r() * 0.5);
-      for (let z = -121; z < -38; z += 2) { b.box(M('stone', 0xd8dcdf, { snow: 0.9 }), 56.4, G + 0.55, z, 0.22, 0.9, 0.22); } b.box(M('stone', 0xd8dcdf, { snow: 0.9 }), 56.4, G + 1.05, -80, 0.4, 0.16, 86); c.solid(56, -124, 57.5, -36, 1.4);
-      // Terminal building.
-      const white = M('plaster', 0xeef1f1, { rough: 0.7, snow: 0.9 }), w0 = -121.5, w1 = -96, x0 = 37, x1 = 49;
-      b.at(x0, G + 0.6, w0, 0, () => facadeBox(b, facade('office', '#dfe5e8'), x1 - x0, 6.4, w1 - w0)); b.box(white, 43, G + 7.25, (w0 + w1) / 2, 14.5, 0.5, w1 - w0 + 2.6, { bevel: 0.1 }); b.box(stone(), 43, G + 0.3, (w0 + w1) / 2, 14, 0.6, w1 - w0 + 2);
-      for (const z of [w0, w1]) b.box(white, 43, G + 3.8, z, 12.1, 6.4, 0.2); for (let z = w0; z <= w1 + 0.1; z += 4.25) b.cyl(white, 36.3, G + 3.8, z, 0.22, 0.22, 6.6, 14);
-      b.box(white, 45, G + 11, w1 - 5, 4.2, 8, 4.2, { bevel: 0.05 }); b.box(glass(0x9fc4d6, 0.6), 45, G + 13.4, w1 - 5, 4.4, 2, 4.4); b.cyl(white, 45, G + 20.5, w1 - 5, 0.2, 0.05, 11, 10); b.torus(gold(), 45, G + 17.4, w1 - 5, 0.8, 0.09, 26); c.solid(36.5, w0 - 0.6, 49.5, w1 + 0.6, 12);
-      letters(c, 'РЕЧНОЙ ВОКЗАЛ', 35.7, G + 8.5, (w0 + w1) / 2, 19, 1.7, -Math.PI / 2, '#5fc0ff', 2);
-      // Motor ship frozen in for the winter.
-      b.at(72, G - 4, -72, 0.06, () => {
-        const hull: P2[] = [[-3.4, 2.6], [-3.0, 0.2], [3.0, 0.2], [3.4, 2.6]]; const bow: P2[] = [[-0.1, 3.4], [-0.08, 0.2], [0.08, 0.2], [0.1, 3.4]]; const hm = M(null, 0x1f4166, { rough: 0.4 }), wm = M(null, 0xf0f3f4, { rough: 0.4, snow: 0.9 });
-        b.sweep(hm, [...hull].reverse(), -18, 14, { flip: false, pts1: [...hull].reverse() }); b.sweep(hm, [...hull].reverse(), 14, 22, { pts1: [...bow].reverse() }); b.quad(hm, [-3.4, 2.6, -18], [3.4, 2.6, -18], [3, 0.2, -18], [-3, 0.2, -18]); b.floor(M('snow', 0xffffff), -3.3, -18, 3.3, 15, 2.55);
-        b.at(-2.6, 2.6, -14, 0, () => facadeBox(b, facade('office', '#eef2f3'), 5.2, 3.2, 24)); b.box(wm, 0, 4.35, -2, 5.8, 3.4, 24.02); b.box(wm, 0, 6.1, -2, 6.4, 0.25, 25.5); b.box(wm, 0, 7.3, 3, 4.4, 2.4, 11, { bevel: 0.1 }); b.box(blackMat(), 0, 7.6, 8.45, 4.0, 0.9, 0.1); for (let i = 0; i < 8; i++) for (const s of [-1, 1]) { b.box(lamp(0xffd49a, 1.6), s * 2.93, 4.5, -12 + i * 3, 0.03, 0.9, 1.3); }
-        b.cyl(M(null, 0xc8352a, { snow: 0.6 }), 0, 9.6, -3, 0.9, 0.8, 2.6, 20); b.cyl(steel(), 0, 11, 6, 0.09, 0.05, 5.4, 8);
-      });
-      // Nagorny park slope with the city name across the avenue.
-      const hill = M('snow', 0xf0f4f9, { rough: 0.9 }), H: P2[] = [[-150, G + 27], [-118, G + 26], [-98, G + 21], [-78, G + 11], [-63, G + 3], [-54, G - 0.1]];
-      b.sweep(hill, H, -210, 60, { flip: true, smooth: true, segs: 24, shade: (i, z) => 0.95 + 0.05 * Math.sin(z * 0.2 + i) }); letters(c, 'БАРНАУЛ', -96, G + 25.4, -84, 46, 7.6, Math.PI / 2, '#fff4e6', 1.7); for (let z = -106; z <= -62; z += 4) b.box(darkSteel(), -97, G + 23, z, 0.2, 7, 0.2);
-      for (let i = 0; i < 46; i++) { const z = -205 + r() * 250; if (Math.abs(z + 84) < 32) continue; const t = r(); b.cyl(M('wood', 0x4d443d, { snow: 0.6 }), -70 - t * 40, G + 9 + t * 16, z, 0.2, 0.05, 9, 6); }
-      plazaLamps(c, [[36, -90], [36, -72], [36, -54], [53, -92], [53, -74], [53, -56]]); for (const z of [-88, -78, -66, -56, -46]) c.tree('spruce', 44 + r() * 2, z, 0.7 + r() * 0.4); c.walk.push([50, -60], [50, -88], [38, -76]);
+      const { b, r } = c; znamenskyChurch(c);
+      // Small chapel by the road.
+      const q = frame(c.find('chapel').p), wh = whitewash(); b.at(q.x, G, q.z, q.ry, () => { b.cyl(wh, 0, 2.6, 0, 2.4, 2.4, 5.2, 8); for (let k = 0; k < 4; k++) b.at(0, 0, 0, k * PI2, () => archWindow(c, 0, 0.7, 2.24, 1.2, 3, M('stone', 0xb9a88a), k ? lamp(0xffd49a, 1) : M('wood', 0x5a3420))); b.cyl(M('metal', 0x2f7a5a, { snow: 0.6 }), 0, 6, 0, 2.9, 0.7, 1.8, 8); cross(c, 0, onion(c, gold(), 0, 6.9, 0, 0.75), 0, 1.4); }); c.solid(q.x - 2.4, q.z - 2.4, q.x + 2.4, q.z + 2.4, 5);
+      // River terminal with a round glazed end.
+      const t = c.find('terminal'), f = frame(t.p), white = M('plaster', 0xe9eeef, { rough: 0.6, snow: 0.9 }), gl = lamp(0xbfe0ea, 0.55); b.at(f.x, G, f.z, f.ry + Math.PI, () => { b.box(white, -6, 4, 0, f.w - 24, 8, 16); b.box(gl, -6, 5, 8.05, f.w - 26, 3.6, 0.1); for (let x = -f.w / 2 + 8; x < f.w / 2 - 20; x += 2.6) b.box(white, x, 5, 8.2, 0.3, 4, 0.3); b.box(white, -6, 8.4, 0, f.w - 22, 0.8, 18, { bevel: 0.1 }); const X = f.w / 2 - 14; b.cyl(white, X, 2, 0, 11, 11, 4, 40); b.cyl(gl, X, 6, 0, 10.6, 10.6, 4, 40); for (let k = 0; k < 28; k++) { const a = (k / 28) * 6.283; b.box(darkSteel(), X + Math.cos(a) * 10.65, 6, Math.sin(a) * 10.65, 0.12, 4, 0.12); } b.cyl(white, X, 9.4, 0, 12.4, 12.2, 2.8, 40); b.cyl(M('snow', 0xffffff), X, 10.9, 0, 12, 12, 0.3, 40); }); c.world.prism(t.p, G - 1, G + 10); { const a = f.ry + Math.PI, X = f.w / 2 - 6; letters(c, 'РЕЧНОЙ ВОКЗАЛ', f.x + Math.cos(a) * X, G + 11, f.z - Math.sin(a) * X, 21, 2.0, a + PI2, '#e04a3a', 2); }
+      // The frozen Ob, moored ships and the road bridge.
+      const ice2 = M('snow', 0xdde8f2, { rough: 0.6 }); b.floor(ice2, -430, 112, 430, 440, G - 0.02); b.span(M('concrete', 0xa3a5a6, { snow: 0.8 }), -120, G - 1, 106, 260, G + 0.7, 108); for (let i = 0; i < 40; i++) b.at(-180 + r() * 420, G + 0.005, 124 + r() * 150, r() * 3, () => b.floor(M(null, 0x8fb0c6, { rough: 0.12, env: 1.4 }), -8 * r() - 2, -2, 8 * r() + 2, 2, 0));
+      for (const [x, z, col] of [[36, 122, 0x2a6a52], [78, 126, 0x1f4166]] as const) b.at(x, G - 0.4, z, PI2, () => { const hull: P2[] = [[3.4, 2.6], [3.0, 0.2], [-3.0, 0.2], [-3.4, 2.6]], bow: P2[] = [[0.1, 3.4], [0.08, 0.2], [-0.08, 0.2], [-0.1, 3.4]], hm = M(null, col, { rough: 0.4 }), wm = M(null, 0xf0f3f4, { rough: 0.4, snow: 0.9 }); b.sweep(hm, hull, -15, 9); b.sweep(hm, hull, 9, 16, { pts1: bow }); b.floor(M('snow', 0xffffff), -3.3, -15, 3.3, 10, 2.55); b.box(wm, 0, 3.9, -3, 5.2, 2.6, 20); b.box(wm, 0, 6.1, 1, 4.2, 2.0, 8, { bevel: 0.1 }); for (let k = 0; k < 7; k++) for (const s of [-1, 1]) b.box(lamp(0xffd49a, 1), s * 2.62, 4.1, -11 + k * 2.7, 0.04, 0.9, 1.2); b.cyl(M(null, 0xc8352a, { snow: 0.6 }), 0, 8, -4, 0.7, 0.6, 2, 16); });
+      const conc = M('concrete', 0xb3b2ac, { rough: 0.85, snow: 0.7 }), gird = M('metal', 0x2f5a66, { rough: 0.5, metal: 0.5 }); b.at(-150, G, 60, 0.38, () => { b.box(gird, 0, 11.4, 160, 13, 3, 420); b.box(conc, 0, 13.1, 160, 17, 0.5, 420); for (const s of [-1, 1]) { b.box(steel(), s * 8.2, 14.0, 160, 0.08, 0.1, 420); for (let z = -40; z < 360; z += 26) { b.cyl(steel(), s * 8, 17.5, z, 0.12, 0.08, 9, 6); c.halo(-150 + Math.sin(0.38) * z, G + 22, 60 + Math.cos(0.38) * z, 0xffc070, 3); } } for (const z of [0, 62, 124, 186, 248, 310]) for (const x of [-4, 0, 4]) b.cyl(conc, x, 4.6, z, 1.6, 1.6, 11, 14); });
+      // Nagorny park: the terraced hill with the city's name.
+      const hill = M('snow', 0xf0f4f9, { rough: 0.9 }); b.at(-235, 0, 70, -0.35, () => { const prof = (z: number): P2[] => { const k = Math.max(0, Math.min(1, Math.min((z + 230) / 110, (130 - z) / 80))), s = k * k * (3 - 2 * k), w = 1 + 0.06 * Math.sin(z * 0.07) + 0.04 * Math.sin(z * 0.19); return ([[-130, 30], [-50, 33], [-34, 28], [-28, 27.4], [-8, 18], [-2, 17.4], [18, 8], [24, 7.4], [44, 0]] as P2[]).map(([x, y]): P2 => [x * w, G - 0.25 + y * s]); }; for (let z = -230; z < 130; z += 10) b.sweep(hill, prof(z), z, z + 10, { flip: true, smooth: true, pts1: prof(z + 10) }); for (let i = 0; i < 26; i++) b.box(stone(), 20 - i * 2.05, G + 8.6 + i * 0.94, -30, 2.2, 0.5, 5); }); letters(c, 'БАРНАУЛ', -258, G + 36, 62, 62, 9.5, PI2 - 0.35, '#fff4e6', 1.7);
+      // Turquoise towers downstream.
+      for (const [x, z, h] of [[210, 160, 64], [236, 168, 52], [262, 160, 58]] as const) { b.box(facade('glass', '#4d7488'), x, G + h / 2, z, 20, h, 18); b.cyl(M(null, 0x2fa8a8, { rough: 0.3, glow: 0.2 }), x - 10, G + h * 0.45, z - 6, 7, 5, h * 0.9, 20); b.box(whitewash(), x + 6, G + h / 2 - 3, z - 2, 9, h - 6, 19); }
+      for (const z of [-90, -60, -30]) c.tree('spruce', -40, z, 1); plazaLamps(c, [[-37, -120], [-37, -96], [37, -96], [37, -30]]); flags(c, 38, -76, 3);
     },
   },
 
   demidovskaya: {
-    plaza: 44, bus: 'Старый базар', cars: 8, west: ['classic', 'stalin'], east: ['classic'], floors: [3, 4], trees: 'bare', backdrop: 'brick', backFloors: [4, 6], shops: ['Музей', 'Чайная', 'Букинист', ...SHOPS],
+    bus: 'Старый базар', cars: 12, trees: 'bare', yard: ['spruce', 'bare', 'birch', 'spruce'], shops: ['Чайная', 'Букинист', ...SHOPS], spawn: [-31.5, -52, -58, -71], kiosk: [-34, -110], own: ['market', 'hospital', 'rotunda'], limit: [80, 60], yardTrees: 150, looks: { brick: [L('classic', '#c97a6a', { roof: 'hip' }), RED], izba: undefined, stalin: YELLOW },
     build(c) {
-      const { b } = c, gr = M('stone', 0x9b8f86, { rough: 0.4, snow: 0.9 }), X = 53, Z = -80;
-      // Obelisk: stepped base, die, tapering shaft.
-      [[8, 0.3], [6.6, 0.3], [5.4, 0.3]].forEach(([w, h], i) => b.box(gr, X, G + 0.15 + i * 0.3, Z, w, h, w, { bevel: 0.04 })); b.box(gr, X, G + 2.1, Z, 3.4, 2.5, 3.4, { bevel: 0.06 }); b.box(gr, X, G + 3.5, Z, 3.9, 0.3, 3.9, { bevel: 0.08 });
-      b.cyl(gr, X, G + 9.6, Z, 1.55, 1.0, 12, 4, { ry: Math.PI / 4 }); b.cyl(gr, X, G + 16.2, Z, 1.0, 0.02, 1.2, 4, { ry: Math.PI / 4 }); for (const s of [-1, 1]) for (const q of [-1, 1]) { b.sphere(bronze(), X + s * 1.2, G + 3.85, Z + q * 1.2, 0.26, 12); }
-      b.torus(bronze(), X - 1.42, G + 7, Z, 0.5, 0.1, 24, { ry: Math.PI / 2 }); b.box(bronze(), X - 1.74, G + 2.1, Z, 0.08, 1.2, 2.2, { bevel: 0.02 }); c.solid(X - 3.4, Z - 3.4, X + 3.4, Z + 3.4, 5); fence(c, X - 6, Z - 6, X - 6, Z + 6, 0.8); fence(c, X + 6, Z - 6, X + 6, Z + 6, 0.8); fence(c, X - 6, Z - 6, X + 6, Z - 6, 0.8);
-      for (const s of [-1, 1]) for (const q of [-1, 1]) { b.box(blackMat(), X + s * 5, G + 0.25, Z + q * 5, 0.4, 0.3, 0.4); c.halo(X + s * 5, G + 0.6, Z + q * 5, 0xffd9a0, 2.4); }
-      // Horseshoe of yellow classical buildings.
-      const wh = M('plaster', 0xf7f3e8, { rough: 0.8, snow: 0.9 });
-      c.building({ x: 82, z: -80, d: 4, l: 16, floors: 2, style: 'classic', color: '#e0bd62', roof: 'hip', roofColor: 0x4f6b5a, face: -1 });
-      for (const s of [-1, 1]) c.building({ x: 58, z: -80 + s * 38, d: 10, l: 3, floors: 2, style: 'classic', color: '#e0bd62', roof: 'hip', roofColor: 0x4f6b5a, face: -1 });
-      const px = 74.4; columns(c, px, -87.5, -72.5, 6, G + 0.6, 7.4, 0.5, wh); b.box(stone(), px + 0.4, G + 0.3, -80, 3.6, 0.6, 18); b.box(wh, px + 0.6, G + 8.5, -80, 3.2, 0.9, 17.6, { bevel: 0.05 }); b.shape(wh, [[-8.9, 0], [8.9, 0], [0, 3.2]], 3, px - 0.8, G + 8.9, -80, { ry: Math.PI / 2 }); b.cyl(gold(), px - 0.85, G + 10, -80, 0.8, 0.8, 0.1, 28, { rz: Math.PI / 2 }); c.solid(72.6, -89, 76, -71, 9);
-      plazaLamps(c, [[42, -92], [42, -68], [42, -80], [64, -92], [64, -68], [36, -104], [36, -56]]); for (const [x, z] of [[40, -100], [48, -101], [58, -100], [66, -98], [40, -60], [48, -59], [58, -60], [66, -62]]) c.tree('bare', x, z, 1); c.walk.push([44, -86], [44, -74], [60, -92], [60, -68]);
+      const { b } = c, gr = M('stone', 0x8f8c88, { rough: 0.7, snow: 0.6 }), X = -50, Z = -70, wh = whitewash();
+      // Demidov pillar: granite blocks, bronze profile, five balls under the shaft.
+      c.pave(X - 16, Z - 20, X + 16, Z + 20); for (const [y, w, h] of [[0.15, 7.6, 0.3], [0.45, 6.4, 0.3], [0.9, 4.6, 0.7], [2.9, 3.3, 3.4], [4.75, 3.9, 0.4]] as const) b.box(gr, X, G + y, Z, w, h, w, { bevel: 0.05 }); for (const s of [-1, 1]) for (const q of [-1, 1]) b.sphere(bronze(), X + s * 1.1, G + 5.2, Z + q * 1.1, 0.27, 12);
+      b.cyl(gr, X, G + 10.6, Z, 1.72, 1.05, 10.3, 4, { ry: Math.PI / 4 }); b.cyl(gr, X, G + 16.3, Z, 1.05, 0.02, 1.2, 4, { ry: Math.PI / 4 }); for (let k = 0; k < 9; k++) b.box(M('stone', 0x6d6a66), X, G + 6.4 + k * 1.05, Z, 2.36 - k * 0.1, 0.04, 2.36 - k * 0.1); b.box(bronze(), X + 1.68, G + 2.9, Z, 0.06, 1.7, 1.5, { bevel: 0.02 }); b.sphere(bronze(), X + 1.72, G + 3.0, Z, 0.42, 14, 1.3); c.solid(X - 3.8, Z - 3.8, X + 3.8, Z + 3.8, 5);
+      // Factory hospital: ochre with an eight-column portico.
+      const h = c.find('hospital'), hx = Math.max(...h.p.map((p) => p[0])), hz = frame(h.p).z, och = M('plaster', 0xd99a26, { rough: 0.85, snow: 0.7 }); raise(c, h, { style: 'classic', color: '#d99a26', roof: 'hip', roofColor: 0x7d8488, fh: 4.4, base: 0x6a2f2a, trim: 0xf6f2e8 }, true); b.at(hx - 0.6, G, hz, face(-1), () => { portico(c, 17, 8.2, 8, { depth: 3.4, gable: 3.4, wall: och, r: 0.5 }); }); c.solid(hx - 0.5, hz - 9.5, hx + 4.4, hz + 9.5, 9);
+      // Market house on the other side.
+      const m = c.find('market'), mx = Math.min(...m.p.map((p) => p[0])), mz = frame(m.p).z + 6, cr = M('plaster', 0xe4c27a, { rough: 0.85, snow: 0.7 }); raise(c, m, { style: 'classic', color: '#e4c27a', roof: 'hip', roofColor: 0x7d8488, fh: 4.1, trim: 0xf6f2e8 }, true); b.at(mx + 0.3, G, mz, face(1), () => { const y = portico(c, 13, 7.4, 6, { depth: 3.6, gable: 3.3, wall: cr, r: 0.5 }); b.cyl(M(null, 0xf07a1e, { rough: 0.4, glow: 0.5 }), 0, y + 1.6, 3.75, 0.62, 0.62, 0.12, 20, { rx: PI2 }); for (let k = 0; k < 12; k++) b.box(M(null, 0xf07a1e, { rough: 0.4, glow: 0.5 }), Math.cos(k * 0.524) * 0.86, y + 1.6 + Math.sin(k * 0.524) * 0.86, 3.75, 0.34, 0.12, 0.1, { rz: k * 0.524 }); }); c.solid(mx - 3.8, mz - 7.2, mx + 0.4, mz + 7.2, 9);
+      c.add(textSign(7, 1.0, 'РЫНОК', { bg: 'rgba(0,0,0,0)', fg: '#3fae3a', glow: 1.9, align: 'center', font: DISPLAY }), mx - 3.6, G + 8.9, mz, face(1)); ([['Аптека', -20, '#1f8a4c'], ['Чай и мёд', -13.5, '#d9372c'], ['Хозтовары', 19, '#1d6fd1']] as const).forEach(([t, o, col]) => { b.box(M(null, col, { rough: 0.5, glow: 0.4 }), mx - 0.12, G + 4.6, mz + o, 0.12, 0.7, 4.6); const s = textSign(4.4, 0.6, t, { bg: 'rgba(0,0,0,0)', fg: '#fff', glow: 1.6, align: 'center' }); c.add(s, mx - 0.2, G + 4.6, mz + o, face(1)); }); parking(c, 36.2, -100, -34, PI2, 0.6);
+      // Rotunda of St Demetrius.
+      const o = frame(c.find('rotunda').p), cream = M('plaster', 0xeee6d2, { rough: 0.85, snow: 0.7 }); b.cyl(cream, o.x, G + 5.2, o.z, 11.5, 11.5, 10.4, 40); b.cyl(wh, o.x, G + 10.6, o.z, 12.2, 12.2, 0.7, 40); b.lathe(M('metal', 0x6f8a80, { rough: 0.6, snow: 0.8 }), o.x, G + 10.9, o.z, [[11.8, 0], [10.6, 2.2], [7.6, 4.4], [3.8, 5.7], [2.0, 6.0]], 40); b.cyl(cream, o.x, G + 18, o.z, 2, 2, 2.8, 16); cross(c, o.x, onion(c, gold(), o.x, G + 19.4, o.z, 1.7), o.z, 2.2); c.solid(o.x - 9, o.z - 9, o.x + 9, o.z + 9, 10);
+      for (const z of [-106, -96, -40, -30]) for (const x of [-40, -52, -64]) c.tree('spruce', x, z, 0.8 + c.r() * 0.35); hedge(c, -34.6, -66, -33.8, -30); hedge(c, -66, -98, -40, -97.2); hedge(c, -66, -44, -40, -43.2); plazaLamps(c, [[-38, -80], [-38, -60], [-62, -80], [-62, -60], [-74, -70]]); c.walk.push([-40, -76], [-58, -62], [-60, -84]);
     },
   },
 
   sovetov: {
-    plaza: 44, bus: 'Площадь Советов', cars: 12, west: ['stalin', 'office'], east: ['stalin', 'office'], floors: [5, 6], trees: 'spruce', backdrop: 'tower', backFloors: [9, 14], shops: ['Кассы театра', 'Ресторан «Алтай»', ...SHOPS],
+    bus: 'Площадь Советов', cars: 14, trees: 'spruce', yard: ['spruce', 'bare', 'birch', 'poplar'], lamps: 'globes', shops: ['Театральные кассы', 'Ресторан «Алтай»', ...SHOPS], spawn: [-32, -66, -78, -82], limit: [112, 92], looks: { stalin: [PINK, YELLOW, L('stalin', '#e6dfcf', { roof: 'hip', balconies: 'iron' })], block: [PINK, YELLOW], brick: PINK }, special: [[70, -141, { style: 'stalin', color: '#e2cf96', floors: 8, roof: 'flat' }]],
     build(c) {
-      const { b, r } = c, wh = M('stone', 0xe3e4e1, { rough: 0.5, snow: 0.9 });
-      // Administration: long slab with fins, flag on the roof.
-      c.building({ x: 83, z: -80, d: 5, l: 20, floors: 8, style: 'office', color: '#b9bcbc' }); for (let z = -110; z <= -50; z += 3.2) b.box(wh, 74.6, G + 13.8, z, 0.5, 26, 0.45); b.box(wh, 74.2, G + 4.6, -80, 6.4, 0.7, 26, { bevel: 0.06 }); for (let z = -91; z <= -69; z += 4.4) b.box(wh, 71.6, G + 2.2, z, 0.5, 4.6, 0.5); b.box(wh, 83, G + 28, -80, 10, 2.8, 24);
-      b.cyl(steel(), 83, G + 34, -80, 0.12, 0.06, 10, 8); ['#f4f5f6', '#1d4fa8', '#d12a24'].forEach((q, i) => b.box(M(null, q, { rough: 0.8, double: true }), 83, G + 38.2 - i * 0.7, -78.3, 0.05, 0.7, 3.2)); c.solid(71, -92, 75, -68, 5);
-      // Monument on the axis of the square.
-      const red = M('stone', 0x7a3a34, { rough: 0.3, snow: 0.9 }), br = M('metal', 0x5b5046, { rough: 0.45, metal: 0.8, snow: 0.7 }); b.box(red, 63, G + 0.3, -80, 7, 0.6, 7, { bevel: 0.05 }); b.box(red, 63, G + 2.6, -80, 3, 4.2, 3, { bevel: 0.06 }); figure(c, 63, G + 4.7, -80, 2.6, br, -Math.PI / 2, true); c.solid(59.5, -83.5, 66.5, -76.5, 5);
-      newYearTree(c, 46, -96, 19);
-      // Ice town: slide, arch, blocks.
-      const ic = ice(); for (let i = 0; i < 9; i++) b.box(ic, 40 + i * 1.3, G + 1.5 - i * 0.15, -58, 1.3, 3 - i * 0.32, 2.2, { bevel: 0.04 }); for (let i = 0; i < 8; i++) b.box(ic, 39.2 - i * 0.35, G + 0.2 + (7 - i) * 0.18, -58, 0.36, 0.4 + (7 - i) * 0.36, 2.2); c.solid(36.4, -59.2, 52, -56.8, 3);
-      const arc = archPts(-2.2, 2.2, 2.4, 4.6, 14), arI = archPts(-1.5, 1.5, 2.4, 3.8, 14); b.shape(ic, [[-2.2, 0], ...arc, [2.2, 0], [1.5, 0], ...[...arI].reverse(), [-1.5, 0]], 0.7, 36, G, -72, { ry: Math.PI / 2 }); for (const z of [-74, -70]) c.solid(35.8, z - 0.3, 37, z + 0.3); c.halo(36.4, G + 2, -72, 0x4aa8ff, 9); c.halo(44, G + 1.5, -58, 0x5a7dff, 12);
-      figure(c, 41, G + 0.4, -68, 1.25, ic, 0.6, false); b.box(ic, 41, G + 0.2, -68, 1.6, 0.4, 1.6); c.solid(40.2, -68.8, 41.8, -67.2);
-      plazaLamps(c, [[36, -100], [36, -88], [36, -64], [56, -92], [56, -68], [68, -92], [68, -68]]); for (let i = 0; i < 8; i++) c.tree('spruce', 70, -118 + i * 4 + (i > 3 ? 50 : 0), 0.9 + r() * 0.3); c.walk.push([42, -84], [42, -76], [54, -84], [54, -74], [50, -106]);
+      const { b, r } = c, red = M('stone', 0x8a4238, { rough: 0.35, snow: 0.6 }), br = M('metal', 0x2f3a36, { rough: 0.5, metal: 0.7, snow: 0.4 }), X = -76, Z = -80, wh = M('stone', 0xd5d3cd, { rough: 0.7, snow: 0.8 });
+      c.pave(-112, -150, -32, -12); government(c, -136, Z, 128);
+      // Low steps towards the avenue, Lenin on red granite.
+      for (let i = 0; i < 5; i++) b.box(wh, -60 - i * 0.8, G + 0.09 + i * 0.18, Z, 1.6 + i * 0.02, 0.18 + i * 0.001, 56); b.box(wh, -69.5, G + 0.45, Z, 12, 0.9, 56); c.solid(-75.6, Z - 28, -59.2, Z + 28, 0.95); b.box(red, X, G + 0.6, Z, 6.4, 1.2, 6.4, { bevel: 0.06 }); b.box(red, X, G + 3.6, Z, 3.3, 5, 3.3, { bevel: 0.07 }); b.box(red, X, G + 6.2, Z, 3.7, 0.35, 3.7, { bevel: 0.05 }); statue(c, X, G + 6.35, Z, 6.6, br, PI2, true); c.solid(X - 3.3, Z - 3.3, X + 3.3, Z + 3.3, 7); c.add(textSign(2.4, 0.5, 'ЛЕНИН', { bg: 'rgba(0,0,0,0)', fg: '#e8c98a', glow: 0.8, align: 'center', font: DISPLAY }), X + 1.68, G + 4.4, Z, PI2);
+      for (const z of [-140, -132, -124, -116, -44, -36, -28, -20]) for (const x of [-88, -100]) c.tree('spruce', x + r() * 2, z, 1.15 + r() * 0.35); hedge(c, -112, -109, -80, -108.2); hedge(c, -112, -52, -80, -51.2);
+      // The garden opposite: milestone, long pool, fountain with a bronze ring.
+      c.pave(33, -92, 90, -68, M('paving', 0xd8a595, { rough: 0.9 })); b.cyl(wh, 42, G + 0.2, Z, 3.4, 3.4, 0.4, 40); b.lathe(wh, 42, G + 0.4, Z, [[1.2, 0], [1.2, 0.5], [0.5, 0.8], [0.42, 6.2], [0.7, 6.4]], 24); b.lathe(br, 42, G + 6.8, Z, [[0.3, 0], [0.75, 0.5], [0.85, 1.3], [0.45, 1.8], [0.6, 2.1], [0, 2.2]], 24); c.add(textSign(3.2, 0.42, 'НУЛЕВОЙ КИЛОМЕТР', { bg: 'rgba(0,0,0,0)', fg: '#3a3a3a', align: 'center', glow: 0.8 }), 38.55, G + 0.62, Z, face(1)); c.solid(38.8, Z - 3.2, 45.2, Z + 3.2, 1);
+      const F = 74; b.lathe(M('stone', 0xa56a5a, { rough: 0.4, snow: 0.8 }), F, G, Z, [[9.6, 0], [9.6, 1.1], [8.8, 1.1], [8.8, 0.4], [0, 0.4]], 56); for (let k = 0; k < 3; k++) { const a = k * 2.09; b.cyl(br, F + Math.cos(a) * 1.8, G + 1.9, Z + Math.sin(a) * 1.8, 0.5, 0.4, 3.2, 12); } b.cyl(br, F, G + 4.9, Z, 3.6, 3.6, 0.2, 40); for (let k = 0; k < 44; k++) { const a = (k / 44) * 6.283; b.box(br, F + Math.cos(a) * 3.6, G + 4.9 + 0.25 * Math.sin(k * 2.3), Z + Math.sin(a) * 3.6, 0.14, 1.9 - 0.5 * Math.abs(Math.sin(k * 1.3)), 0.42, { ry: -a, rx: 0.3 * Math.sin(k) }); } b.torus(br, F, G + 5.9, Z, 3.6, 0.1, 44, { rx: PI2 }); b.torus(br, F, G + 3.9, Z, 3.6, 0.1, 44, { rx: PI2 }); c.solid(F - 7.5, Z - 9, F + 7.5, Z + 9, 1.2); c.solid(F - 9.5, Z - 6, F + 9.5, Z + 6, 1.2);
+      newYearTree(c, 60, -106, 19); const ic = ice(); for (let i = 0; i < 9; i++) b.box(ic, 40 + i * 1.3, G + 1.5 - i * 0.15, -55, 1.3, 3 - i * 0.32, 2.2, { bevel: 0.04 }); for (let i = 0; i < 8; i++) b.box(ic, 39.2 - i * 0.35, G + 0.2 + (7 - i) * 0.18, -55, 0.36, 0.4 + (7 - i) * 0.36, 2.2); c.solid(36.4, -56.2, 52, -53.8, 3); c.halo(44, G + 1.5, -55, 0x5a7dff, 12); c.claim(34, -62, 56, -50);
+      for (const x of [50, 58, 66, 84]) for (const z of [-94, -66]) c.tree('spruce', x, z, 1 + r() * 0.3); plazaLamps(c, [[36, -90], [36, -70], [52, -90], [52, -70], [88, -90], [88, -70], [-52, -104], [-52, -56], [-90, -80]]); c.walk.push([-50, -70], [-50, -98], [-40, -40], [50, -80], [60, -72], [60, -90]);
     },
   },
 
   oktyabrya: {
-    plaza: 0, tram: true, bus: 'Площадь Октября', cars: 12, west: ['stalin', 'stalin', 'brick'], east: ['stalin'], floors: [4, 6], trees: 'bare', backdrop: 'panel', backFloors: [6, 9], shops: ['Кинотеатр', 'Фотоателье', ...SHOPS],
+    bus: 'Площадь Октября', cars: 14, trees: 'bare', yard: YARD, shops: ['Фотоателье', 'Сувениры', ...SHOPS], spawn: [50, -136, 62, -86], own: ['spire', 'theatre'], limit: [96, 96], looks: { stalin: [YELLOW, GREY, ORANGE], block: [ORANGE, L('stalin', '#cbb78f', { roof: 'hip', balconies: 'iron' }), GREY], brick: GREY },
     build(c) {
-      const { b } = c;
-      // The house under the spire: a corner tower with a clock in front of the street line.
-      const x = 36.4, z = -72, cream = M('plaster', 0xe3c68f, { rough: 0.8, snow: 0.9 }), wh = M('plaster', 0xf6f1e2, { rough: 0.8, snow: 0.9 }), f = facade('stalin', '#d9b77e'), w = CELL * 3;
-      b.at(x - w / 2, G + 4, z - w / 2, 0, () => facadeBox(b, f, w, CELL * 7, w));
-      b.box(M('stone', 0x6b5a4c, { rough: 0.7 }), x, G + 2, z, w + 0.3, 4.1, w + 0.3); b.box(wh, x, G + 4.1, z, w + 0.9, 0.4, w + 0.9, { bevel: 0.08 }); const y1 = G + 4 + CELL * 7; b.box(wh, x, y1 + 0.2, z, w + 1.2, 0.7, w + 1.2, { bevel: 0.12 });
-      b.box(cream, x, y1 + 3.3, z, 6.6, 5.6, 6.6); for (const s of [-1, 1]) for (const q of [-1, 1]) { b.cyl(wh, x + s * 3.3, y1 + 3.3, z + q * 3.3, 0.34, 0.3, 5.6, 14); b.lathe(wh, x + s * 4.4, y1 + 0.5, z + q * 4.4, [[0.4, 0], [0.4, 0.9], [0.22, 1.2], [0.38, 1.7], [0.1, 2.6], [0, 3]], 12); } b.box(wh, x, y1 + 6.3, z, 7.6, 0.5, 7.6, { bevel: 0.1 });
-      const dial = () => panel(3.2, 3.2, 110, (g, W) => { g.translate(W / 2, W / 2); g.fillStyle = '#fff6de'; g.beginPath(); g.arc(0, 0, W * 0.49, 0, 7); g.fill(); g.strokeStyle = '#2a2118'; for (let i = 0; i < 12; i++) { g.lineWidth = i % 3 ? 6 : 12; g.beginPath(); g.moveTo(0, -W * 0.45); g.lineTo(0, -W * 0.37); g.stroke(); g.rotate(Math.PI / 6); } const d = new Date(), h = (a: number, l: number, k: number) => { g.save(); g.rotate(a); g.lineWidth = k; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, W * 0.05); g.lineTo(0, -W * l); g.stroke(); g.restore(); }; h(((d.getHours() % 12) + d.getMinutes() / 60) * Math.PI / 6, 0.24, 14); h((d.getMinutes() * Math.PI) / 30, 0.38, 9); }, { glow: 1.4, alpha: true });
-      for (const [dx, dz, ry] of [[-3.34, 0, -Math.PI / 2], [0, 3.34, 0], [0, -3.34, Math.PI], [3.34, 0, Math.PI / 2]] as const) { c.add(dial(), x + dx, y1 + 3.6, z + dz, ry); b.torus(bronze(), x + dx, y1 + 3.6, z + dz, 1.68, 0.12, 40, { ry }); }
-      b.cyl(cream, x, y1 + 8, z, 2.6, 2.2, 3, 8); for (let k = 0; k < 8; k++) b.cyl(wh, x + Math.cos(k * 0.785) * 2.5, y1 + 8, z + Math.sin(k * 0.785) * 2.5, 0.17, 0.15, 3, 8); b.lathe(M('metal', 0x5d7a6b, { rough: 0.6, metal: 0.4, snow: 0.5 }), x, y1 + 9.5, z, [[2.7, 0], [2.4, 0.5], [1.4, 1.4], [0.7, 2.2], [0.4, 3.6], [0.28, 6], [0.04, 13.5], [0, 13.6]], 12);
-      const star: P2[] = Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? 0.28 : 0.7; return [Math.cos(a) * q, Math.sin(a) * q]; }); b.shape(gold(), star, 0.12, x, y1 + 23.4, z, { ry: Math.PI / 2 }); c.halo(x, y1 + 4, z, 0x8a5a24, 16); c.solid(x - w / 2 - 0.2, z - w / 2 - 0.2, x + w / 2 + 0.2, z + w / 2 + 0.2, 20);
-      c.add(textSign(6, 0.8, 'Под шпилем', { bg: 'rgba(0,0,0,0)', fg: '#ffdca0', glow: 1.8, align: 'center', font: DISPLAY }), x - w / 2 - 0.25, G + 3.2, z, -Math.PI / 2);
-      for (const q of [-102, -40, -24]) c.tree('bare', 27.5, q, 1.1);
+      spireHouse(c); youthTheatre(c); c.pave(33, -142, 92, -88, M('paving', 0xc9ccd0, { rough: 0.9 })); parking(c, 40, -118, -96, PI2, 0.5); parking(c, 88, -138, -96, PI2, 0.6);
+      plazaLamps(c, [[36, -140], [36, -92], [58, -140], [78, -140], [90, -112]]); for (const x of [44, 52, 72, 80]) c.b.box(M('stone', 0xb9b5ab, { snow: 0.9 }), x, G + 0.35, -92.5, 2.2, 0.7, 0.8, { bevel: 0.06 }); c.walk.push([50, -100], [66, -124], [76, -96], [44, -130]);
     },
   },
 
   transmash: {
-    plaza: 44, bus: 'Завод Трансмаш', cars: 10, west: ['brick', 'stalin'], east: ['brick'], floors: [3, 5], trees: 'bare', backdrop: 'panel', backFloors: [5, 9], shops: ['Столовая № 1', 'Инструменты', ...SHOPS],
+    bus: 'Завод Трансмаш', cars: 12, trees: 'bare', yard: ['bare', 'birch', 'spruce', 'poplar', 'bare'], shops: ['Столовая № 1', 'Инструменты', ...SHOPS], spawn: [52, -62, 96, -65], own: ['culture'], limit: [70, 94], yardTrees: 210, looks: { brick: [RED, RED, L('brick', '#8f4a36', { roof: 'hip', fh: 3.1 })], block: [RED, L('panel', '#a9adae', { roof: 'flat', balconies: 'box' })], stalin: ORANGE, panel: L('tower', '#b5483c', { roof: 'flat' }) },
     build(c) {
-      const { b, r } = c, wh = M('plaster', 0xf3ede0, { rough: 0.8, snow: 0.9 });
-      // House of culture with a portico.
-      c.building({ x: 66, z: -88, d: 5, l: 12, floors: 3, style: 'stalin', color: '#cfa27a', roof: 'hip', roofColor: 0x5a4a44, face: -1 }); const px = 55.4, z = -88; columns(c, px, z - 9, z + 9, 8, G + 1.2, 9, 0.55, wh); for (let i = 0; i < 6; i++) b.box(stone(), px - 0.6 - i * 0.18, G + 1.1 - i * 0.2, z, 4 + i * 0.36, 0.2, 22 + i * 0.36); b.box(wh, px + 0.8, G + 10.8, z, 4.2, 1.1, 21, { bevel: 0.06 }); b.shape(wh, [[-10.6, 0], [10.6, 0], [0, 3.8]], 4, px - 1.2, G + 11.3, z, { ry: Math.PI / 2 }); c.solid(52, z - 11.5, 58, z + 11.5, 9);
-      const st: P2[] = Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? 0.42 : 1.05; return [Math.cos(a) * q, Math.sin(a) * q]; }); b.shape(M(null, 0xc8352a, { rough: 0.4, glow: 0.5 }), st, 0.12, px - 1.36, G + 12.6, z, { ry: Math.PI / 2 }); letters(c, 'ДОМ КУЛЬТУРЫ', px - 1.4, G + 10.8, z, 13, 0.95, -Math.PI / 2, '#ffcf8a', 1.6);
-      // Factory: saw-tooth shop, gate and smoking chimneys.
-      const br = M('brick', 0x9a4f3a, { rough: 0.9, snow: 0.8 }), mt = M('ribbed', 0x707a80, { rough: 0.7, metal: 0.4, snow: 0.9, tile: 2 }); b.span(br, 44, G, -60, 74, G + 7, -40); for (let i = 0; i < 5; i++) { const x = 44 + i * 6; b.shape(mt, [[0, 0], [6, 0], [0, 3.4]], 20, x, G + 7, -60); b.quad(lamp(0xffd49a, 0.9), [x - 0.02, G + 7.3, -60], [x - 0.02, G + 7.3, -40], [x - 0.02, G + 10.1, -40], [x - 0.02, G + 10.1, -60], 'unit'); } for (let q = -58; q < -41; q += 3.4) { b.box(lamp(0xffd49a, 1.1), 43.97, G + 4, q, 0.05, 3.2, 1.9); for (const e of [-0.5, 0, 0.5]) b.box(br, 43.93, G + 4, q + e, 0.05, 3.2, 0.06); } c.solid(43.8, -60, 74, -40, 9);
-      for (const [x, q, h] of [[70, -52, 38], [80, -60, 46], [86, -44, 34]]) { b.cyl(br, x, G + h / 2, q, 2.1, 1.3, h, 20); for (const k of [0.82, 0.92]) b.cyl(M(null, 0xe9e5dc), x, G + h * k, q, 1.52, 1.46, h * 0.045, 20); b.sphere(lamp(0xff2a18, 6), x, G + h + 0.3, q - 1.3, 0.22, 8); c.halo(x, G + h + 0.3, q - 1.3, 0xff3020, 4); c.smoke(x, G + h, q, 5, 34); }
-      for (const q of [-66, -61.5]) b.box(br, 40, G + 2.2, q, 1.2, 4.4, 1.2); b.box(darkSteel(), 40, G + 4.8, -63.75, 0.4, 0.6, 6); c.add(textSign(5.4, 0.5, 'Проходная', { bg: '#23282c', fg: '#ffcf8a', align: 'center', glow: 1.5 }), 39.78, G + 4.8, -63.75, -Math.PI / 2); c.solid(39.4, -66.6, 40.6, -65.4); c.solid(39.4, -62.1, 40.6, -60.9);
-      plazaLamps(c, [[38, -100], [38, -78], [47, -78], [47, -100], [38, -56]]); for (let i = 0; i < 6; i++) c.tree('spruce', 44 + (i % 3) * 3.4, -110 - Math.floor(i / 3) * 4, 0.8 + r() * 0.4); c.walk.push([44, -88], [44, -72], [38, -68]);
+      const { b, r } = c; cultureHouse(c); c.pave(33, -96, 86, -34, M('road', 0xffffff, { rough: 0.8 })); parking(c, 38, -90, -78, PI2, 0.6); c.car(70, -52, 0.4); c.car(66, -80, 1.2);
+      // Chimneys of the works behind the trees.
+      const br = M('brick', 0x9a4f3a, { rough: 0.9, snow: 0.8 }); for (const [x, z, h] of [[150, 90, 48], [176, 70, 40], [205, 96, 54]] as const) { b.cyl(br, x, G + h / 2, z, 2.3, 1.4, h, 18); for (const k of [0.82, 0.92]) b.cyl(M(null, 0xe9e5dc), x, G + h * k, z, 1.7, 1.62, h * 0.045, 18); b.sphere(lamp(0xff2a18, 6), x, G + h + 0.3, z - 1.4, 0.24, 8); c.halo(x, G + h + 0.3, z - 1.4, 0xff3020, 5); c.smoke(x, G + h, z, 6, 42); }
+      // Stele to the plant's director among spruces.
+      b.box(M('concrete', 0xc4c2bc, { snow: 0.8 }), -38, G + 2.4, -74, 1.1, 4.8, 1.1, { bevel: 0.03 }); b.box(M('stone', 0xd5d3cd, { snow: 0.8 }), -38, G + 3.0, -74, 1.5, 1.3, 1.9, { bevel: 0.04 }); b.box(blackMat(), -37.22, G + 3.0, -74, 0.05, 1.0, 1.5); c.solid(-38.8, -75, -37.2, -73, 5);
+      for (let i = 0; i < 7; i++) c.tree('spruce', 88 + r() * 4, i < 4 ? -110 + i * 4 : -32 + (i - 4) * 4, 0.9 + r() * 0.4); for (const z of [-96, -34]) for (const x of [42, 50, 58, 66, 74]) c.tree('poplar', x, z, 0.8 + r() * 0.2); plazaLamps(c, [[36, -96], [36, -34], [60, -98], [60, -32], [86, -96], [86, -34]]); c.walk.push([46, -64], [64, -50], [70, -76]);
     },
   },
 
   kosmonavtov: {
-    plaza: 34, bus: 'Проспект Космонавтов', cars: 12, west: ['panel', 'panel', 'brick'], east: ['panel'], floors: [9, 9], trees: 'bare', backdrop: 'panel', backFloors: [9, 12], shops: ['Спорттовары', 'Детский мир', ...SHOPS],
+    bus: 'Проспект Космонавтов', cars: 14, trees: 'poplar', yard: ['poplar', 'bare', 'birch'], shops: ['Спорттовары', ...SHOPS], spawn: [31, -72, 70, -36], limit: [96, 70], yardTrees: 220, looks: { shed: L('plant', '#a9a296', { fh: 9 }), mall: L('mall', '#c9ced1', { fh: 5.5 }) }, special: [[52, -13, { floors: 0 }]],
     build(c) {
-      const { b, r } = c, ti = M('metal', 0xc9d1d8, { rough: 0.28, metal: 0.95, snow: 0.35 }), X = 49, Z = -80;
-      // Rocket on a curved plume.
-      const pts: [number, number, number][] = Array.from({ length: 15 }, (_, i) => { const t = i / 14; return [X - 3.2 * (1 - t) ** 2 * 1.6 + t * 1.2, G + 0.6 + t * 22, Z + 2.6 * (1 - t) ** 2]; }); for (let i = 0; i < 14; i++) b.tube(ti, pts[i], pts[i + 1], 0.95 * (1 - i / 15) + 0.16, 12);
-      b.at(X + 1.35, G + 22.4, Z, 0, () => { b.lathe(ti, 0, 0, 0, [[0.4, 0], [0.75, 0.3], [0.85, 2], [0.75, 4.2], [0.4, 5.8], [0, 7]], 20); for (let k = 0; k < 4; k++) b.at(0, 0, 0, (k * Math.PI) / 2, () => b.shape(M(null, 0xd9372c, { rough: 0.4 }), [[0.6, 0.2], [1.8, -0.9], [1.8, 0.1], [0.75, 2.2]], 0.1, 0, 0, -0.05)); });
-      b.cyl(stone(), X, G + 0.3, Z, 7.5, 7.3, 0.6, 40); b.cyl(stone(), X, G + 0.75, Z, 5.4, 5.2, 0.4, 40); for (let k = 0; k < 10; k++) { const a = k * 0.628; b.box(lamp(0x9fd0ff, 4), X + Math.cos(a) * 6.2, G + 0.64, Z + Math.sin(a) * 6.2, 0.35, 0.08, 0.35); } c.halo(X, G + 5, Z, 0x3a6fc0, 24); c.halo(X, G + 14, Z, 0x24508f, 20); c.solid(X - 6, Z - 6, X + 6, Z + 6, 3);
-      letters(c, 'ПОЕХАЛИ', X - 7.8, G + 1.3, Z, 7, 1.3, -Math.PI / 2, '#bfe0ff', 1.8);
-      c.building({ x: 75, z: -104, d: 4, l: 12, floors: 9, style: 'panel', color: '#bcc3c6' }); c.building({ x: 75, z: -58, d: 4, l: 12, floors: 9, style: 'panel', color: '#cfc6b8' });
-      // Yard with a play frame.
-      for (const [x, z, q] of [[41, -112, 0xd9372c], [41, -108, 0x1d6fd1]]) { b.torus(M(null, q, { rough: 0.5, snow: 0.7 }), x, G, z, 1.8, 0.06, 24, {}, Math.PI); b.torus(M(null, q, { rough: 0.5, snow: 0.7 }), x, G, z + 2, 1.8, 0.06, 24, {}, Math.PI); for (let k = 0; k < 7; k++) { const a = 0.3 + k * 0.42; b.tube(steel(), [x + Math.cos(a) * 1.8, G + Math.sin(a) * 1.8, z], [x + Math.cos(a) * 1.8, G + Math.sin(a) * 1.8, z + 2], 0.03, 5); } c.solid(x - 1.9, z - 0.2, x + 1.9, z + 2.2, 1.6); }
-      plazaLamps(c, [[38, -92], [38, -68], [60, -92], [60, -68], [38, -46]]); for (let i = 0; i < 9; i++) c.tree(i % 3 ? 'bare' : 'spruce', 36 + r() * 24, i % 2 ? -116 + r() * 8 : -48 + r() * 8, 0.8 + r() * 0.3); c.walk.push([40, -80], [58, -80], [48, -68], [48, -94]);
+      const { b } = c, X = 72, Z = -34, W = 74;
+      // Motor works office: five storeys of pink and grey brick with blue letters.
+      const p: P2[] = [[X, Z - W / 2], [X, Z + W / 2], [X + 15, Z + W / 2], [X + 15, Z - W / 2]]; raise(c, { p, kind: 'office', floors: 5, cx: X + 7, cz: Z, area: 1100 }, { style: 'silicate', color: '#c79a8c', roof: 'flat', fh: 3.4 }, true); for (const q of [-1, 1]) b.box(M('brick', 0xa9a6a0, { snow: 0.7 }), X - 0.15, G + 9, Z + q * (W / 2 - 4), 0.5, 18, 6); b.box(M('concrete', 0xb9b7b0, { snow: 0.9 }), X - 3, G + 4.2, Z, 6.4, 0.5, 16, { bevel: 0.06 }); for (const q of [-7, -2.4, 2.4, 7]) b.cyl(stone(), X - 5.6, G + 2.1, Z + q, 0.3, 0.3, 4.2, 14); b.box(lamp(0xffe2b0, 1.5), X - 0.2, G + 1.9, Z, 0.1, 2.9, 11);
+      letters(c, 'АЛТАЙСКИЙ МОТОРНЫЙ ЗАВОД', X - 0.4, G + 19.6, Z, 46, 2.4, face(1), '#3f86e8', 1.9); c.halo(X - 2, G + 19, Z, 0x1f4f9a, 20); flags(c, 60, -34, 3); c.pave(44, -60, X, -8); parking(c, 48, -56, -12, PI2, 0.65);
+      letters(c, 'АЛТАЙ', 100.4, G + 14.6, -172, 34, 4.6, face(1), '#ff5a3a', 2.2); rails(c, -4.0 - 7.6, -48, -20); for (const z of [-140, -100, -30, 0]) { c.tree('poplar', -40, z, 1); c.tree('poplar', -56, z + 9, 0.9); } plazaLamps(c, [[46, -62], [46, -6], [64, -62], [64, -6], [-40, -112], [-40, -84]]); c.walk.push([56, -50], [56, -18], [-44, -92]);
     },
   },
 
   vokzal: {
-    plaza: 44, bus: 'Железнодорожный вокзал', cars: 14, west: ['brick', 'stalin'], east: ['stalin', 'brick'], floors: [4, 5], trees: 'bare', backdrop: 'panel', backFloors: [5, 9], shops: ['Камера хранения', 'Гостиница', 'Билеты', 'Горячие беляши', ...SHOPS],
+    bus: 'Железнодорожный вокзал', cars: 16, trees: 'bare', yard: ['spruce', 'birch', 'bare', 'poplar'], shops: ['Камера хранения', 'Билеты', 'Горячие беляши', ...SHOPS], spawn: [-34, -78, -74, -98], own: ['station'], limit: [112, 130], yardTrees: 190, looks: { block: [L('silicate', '#b0674c', { roof: 'flat', balconies: 'box' }), YELLOW], brick: RED, tower: L('tower', '#d9dcda', { roof: 'flat' }) },
     build(c) {
-      const { b } = c, wh = M('stone', 0xdfe0dc, { rough: 0.6, snow: 0.9 });
-      // Station hall: glass front between wings, clock, roof letters.
-      for (const s of [-1, 1]) c.building({ x: 70, z: -80 + s * 25, d: 5, l: 8, floors: 3, style: 'office', color: '#d2cfc6', face: -1 });
-      b.box(M('stone', 0xcfd0cb, { rough: 0.6 }), 71, G + 7, -80, 14, 14, 24.4); const gl = facade('glass', '#4d7488'); b.at(63.8, G + 1, -92, 0, () => b.quad(gl, [0, 0, 0], [0, 0, 24], [0, 11.6, 24], [0, 11.6, 0])); for (let z = -92; z <= -68; z += 3) b.box(wh, 63.6, G + 7, z, 0.5, 14, 0.5); b.box(wh, 70, G + 14.4, -80, 17.5, 0.9, 27, { bevel: 0.1 }); b.box(wh, 61.6, G + 4.6, -80, 5, 0.5, 20, { bevel: 0.08 }); for (let z = -88; z <= -72; z += 5.3) b.cyl(wh, 59.8, G + 2.2, z, 0.25, 0.25, 4.6, 14); b.box(lamp(0xffe9c6, 2), 61.6, G + 4.3, -80, 3, 0.05, 18);
-      letters(c, 'БАРНАУЛ', 61.6, G + 16.6, -80, 18, 2.9, -Math.PI / 2, '#ff4a38', 2.6); for (let z = -88; z <= -72; z += 2.6) b.box(darkSteel(), 62, G + 16, z, 0.1, 3, 0.1); c.halo(61, G + 16.6, -80, 0x8a1a10, 20);
-      b.cyl(M(null, 0xfbf6e8, { glow: 0.9 }), 63.2, G + 12.2, -80, 1.5, 1.5, 0.2, 36, { rz: Math.PI / 2 }); b.torus(blackMat(), 63.1, G + 12.2, -80, 1.52, 0.1, 40, { ry: Math.PI / 2 }); b.box(blackMat(), 63.06, G + 12.6, -80, 0.04, 0.95, 0.12); b.box(blackMat(), 63.06, G + 12.3, -79.6, 0.04, 0.12, 0.8); c.solid(63, -93, 80, -67, 14); for (let z = -88; z <= -72; z += 5.3) c.solid(59.5, z - 0.3, 60.1, z + 0.3);
-      // Carriages waiting behind the building.
-      for (let i = 0; i < 7; i++) { const z = -160 + i * 25; b.box(M('ribbed', i % 2 ? 0x8a2f2a : 0x5f6a72, { rough: 0.6, metal: 0.3, snow: 0.9, tile: 3 }), 90, G + 2.6, z, 3, 3.2, 24, { bevel: 0.2 }); for (let k = 0; k < 9; k++) b.box(lamp(0xffd9a0, 1.2), 88.46, G + 3, z - 10 + k * 2.5, 0.05, 0.9, 1.3); }
-      // Memorial: stele, wall and an eternal flame.
-      const gr = M('stone', 0xa4a6a8, { rough: 0.5, snow: 0.9 }); b.box(gr, 44, G + 9, -108, 1.6, 18, 2.6, { bevel: 0.05 }); b.box(gr, 44, G + 0.3, -108, 9, 0.6, 9, { bevel: 0.05 }); b.box(M('stone', 0x6a2f2a, { rough: 0.35, snow: 0.8 }), 47.5, G + 1.7, -108, 0.8, 2.6, 8); const s0: P2[] = Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? 0.45 : 1.1; return [Math.cos(a) * q, Math.sin(a) * q]; }); b.shape(bronze(), s0, 0.25, 41, G + 0.62, -108, { rx: -Math.PI / 2 }); const fl = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 9), lamp(0xff8a2a, 5)); c.add(fl, 41, G + 1.25, -107.9); c.tick.push((t) => { fl.scale.set(1 + Math.sin(t * 13) * 0.12, 1 + Math.sin(t * 9.3) * 0.2 + Math.sin(t * 17) * 0.1, 1 + Math.cos(t * 11) * 0.12); }); c.halo(41, G + 1.4, -108, 0xff8a30, 5); c.solid(39.6, -112.4, 48.4, -103.6, 1); 
-      plazaLamps(c, [[37, -92], [37, -68], [50, -92], [50, -68], [37, -50], [52, -50]]); for (const [x, z] of [[40, -46], [46, -46], [52, -44], [38, -118], [50, -118]]) c.tree('bare', x, z, 1); c.walk.push([42, -80], [54, -84], [54, -74], [48, -60]);
+      const { b } = c; gloryMemorial(c, -72, -98); tank(c, -52, -146); railwayStation(c); c.pave(33, -104, 128, -2, M('road', 0xffffff, { rough: 0.8 })); for (const x of [56, 74, 92, 110]) parking(c, x, -92, -22, PI2, 0.62);
+      // Hotel: a blue slab with a grey tower and red letters.
+      const X = -205, Z = -150, blue = M('panel' in {} ? 'metal' : 'plaster', 0x5f93b8, { rough: 0.5 }); raise(c, { p: [[X - 8, Z - 42], [X - 8, Z + 42], [X + 8, Z + 42], [X + 8, Z - 42]], kind: 'panel', floors: 11, cx: X, cz: Z, area: 1340 }, { style: 'glass', color: '#5f93b8', roof: 'flat', fh: 3.1 }, false); for (let f = 0; f < 11; f++) b.box(blue, X + 8.1, G + 1.2 + f * 3.1, Z, 0.3, 1.1, 84); b.box(M('concrete', 0xa9a6a0), X + 8, G + 20, Z + 14, 3, 40, 9); letters(c, 'БАРНАУЛ', X + 10, G + 42.6, Z + 14, 16, 3.2, PI2, '#ff3a2c', 2.6); letters(c, 'ГОСТИНИЦА', X + 9, G + 37.8, Z - 20, 26, 2.6, PI2, '#ff3a2c', 2.2); c.halo(X + 12, G + 42, Z + 14, 0x9a1a10, 22);
+      // Railway office with a corner turret.
+      const rx = 148, rz = -146; raise(c, { p: [[rx - 9, rz - 20], [rx - 9, rz + 20], [rx + 9, rz + 20], [rx + 9, rz - 20]], kind: 'office', floors: 8, cx: rx, cz: rz, area: 720 }, { style: 'brick', color: '#a9503c', roof: 'flat', fh: 3.2 }, false); for (const q of [-12, 0, 12]) b.box(whitewash(), rx - 9.1, G + 13, rz + q, 0.3, 26, 3); b.cyl(M('brick', 0xa9503c), rx - 9, G + 15, rz + 20, 3.2, 3.2, 30, 16); b.cyl(M('metal', 0x7f98a8, { snow: 0.6 }), rx - 9, G + 33.5, rz + 20, 3.6, 0.1, 7, 16);
+      // Coaches waiting behind the station.
+      for (const t of c.place.tracks.slice(0, 5)) for (let i = 0; i < t.length - 1; i++) { const [ax, az] = t[i], [bx, bz] = t[i + 1], l = Math.hypot(bx - ax, bz - az), n = Math.floor(l / 25); for (let k = 0; k < Math.min(n, 7); k++) { const q = ((k + 0.5) * 25) / l, x = ax + (bx - ax) * q, z = az + (bz - az) * q; if (Math.abs(z + 60) > 150) continue; b.at(x, G + 0.1, z, Math.atan2(bx - ax, bz - az), () => { b.box(M('ribbed', k % 3 ? 0x6b7a84 : 0xa8332a, { rough: 0.6, metal: 0.3, snow: 0.9, tile: 3 }), 0, 2.6, 0, 3, 3.1, 23.6, { bevel: 0.2 }); for (let w = 0; w < 9; w++) for (const s of [-1, 1]) b.box(lamp(0xffd9a0, 1.1), s * 1.52, 3, -10 + w * 2.5, 0.05, 0.9, 1.3); }); } }
+      hedge(c, -34.4, -76, -33.6, -46); plazaLamps(c, [[-46, -112], [-46, -84], [-60, -70], [36, -92], [36, -30], [84, -96], [84, -14], [120, -94], [120, -16]]); for (const z of [-60, -52, -44]) for (const x of [-46, -56, -66]) c.tree('spruce', x, z, 1.1); c.walk.push([-50, -90], [-58, -108], [44, -60], [66, -50], [100, -60]);
     },
   },
 
   malakhova: {
-    plaza: 40, tram: true, bus: 'Улица Малахова', cars: 14, west: ['panel', 'brick'], east: ['panel'], floors: [5, 9], trees: 'bare', backdrop: 'panel', backFloors: [9, 10], shops: ['Ткани', 'Обувь', ...SHOPS],
+    bus: 'Улица Малахова', cars: 18, trees: 'poplar', yard: ['poplar', 'bare', 'poplar', 'birch'], shops: ['Ткани', 'Обувь', ...SHOPS], spawn: [20, -112, -70, -50], limit: [64, 64], looks: { panel: [L('panel', '#c3c7c6', { roof: 'flat', balconies: 'box' }), L('panel', '#cdbfae', { roof: 'flat', balconies: 'box' })], tower: L('tower', '#c98a52', { roof: 'flat' }) },
     build(c) {
-      const { b, r } = c, or = M(null, 0xe0702a, { rough: 0.45, snow: 0.9 }), gr = M('metal', 0xb3bbc0, { rough: 0.5, metal: 0.4, snow: 0.9 });
-      // Shopping centre with a coloured facade.
-      b.span(gr, 52, G, -112, 84, G + 13, -48); const pal = [0xe0702a, 0xf0a030, 0xb5481b, 0xf6cf6a, 0xe9e2d2]; for (let i = 0; i < 20; i++) for (let k = 0; k < 4; k++) b.box(M(null, pal[Math.floor(r() * 5)], { rough: 0.5 }), 51.9, G + 6 + k * 1.75, -110.4 + i * 3.2, 0.2, 1.65, 3.1); b.at(51.85, G + 0.6, -110, 0, () => b.quad(facade('glass', '#4d7488'), [0, 0, 0], [0, 0, 60], [0, 4.4, 60], [0, 4.4, 0])); b.box(or, 49.5, G + 5.2, -80, 6, 0.6, 18, { bevel: 0.1 }); for (const z of [-87.5, -72.5]) b.cyl(gr, 47, G + 2.5, z, 0.22, 0.22, 5, 14); b.box(lamp(0xffe9c6, 2.4), 49.5, G + 4.86, -80, 3.6, 0.05, 15); letters(c, 'ТОРГОВЫЙ ЦЕНТР', 51.4, G + 14.6, -80, 26, 2.4, -Math.PI / 2, '#ffb25a', 2.2); c.halo(49, G + 14, -80, 0x7a3f12, 22); c.solid(51.6, -112, 84, -48, 13); for (const z of [-87.5, -72.5]) c.solid(46.8, z - 0.2, 47.2, z + 0.2);
-      // Market stalls with awnings.
-      for (let i = 0; i < 4; i++) { const z = -112 + i * 5.4, x = 40; b.box(M(null, i % 2 ? 0xd9372c : 0x1f8a4c, { rough: 0.7, snow: 0.7 }), x, G + 2.5, z, 3.2, 0.1, 4.4, { rz: 0.12 }); for (const s of [-1.4, 1.4]) for (const q of [-2, 2]) b.box(steel(), x + s, G + 1.2, z + q, 0.05, 2.5, 0.05); b.box(M('wood', 0xa9754a), x, G + 0.85, z, 1.6, 0.08, 3.8); for (let k = 0; k < 14; k++) b.sphere(M(null, [0xe88a1c, 0xb8261c, 0x6f9a2a, 0xe9d23a][k % 4], { rough: 0.5 }), x - 0.6 + r() * 1.2, G + 0.98, z - 1.7 + r() * 3.4, 0.1, 7); b.sphere(lamp(0xffd9a0, 5), x, G + 2.15, z, 0.09, 8); c.halo(x, G + 2.1, z, 0xffc070, 3); c.solid(x - 1, z - 2, x + 1, z + 2, 1); }
-      plazaLamps(c, [[37, -66], [37, -54], [46, -62], [37, -90]]); for (let i = 0; i < 6; i++) c.tree('bare', 38 + i * 2, -42 - (i % 2) * 5, 0.8 + r() * 0.3); c.walk.push([43, -80], [43, -96], [43, -58]);
+      const { b, r } = c; for (const [x, z, t, col] of [[-36, -128, 'Зима в Барнауле', '#12304a'], [37, -20, 'Белокуриха ждёт', '#1f6a52']] as const) { b.cyl(steel(), x, G + 3, z, 0.22, 0.2, 6, 12); b.box(steel(), x, G + 7.4, z, 6.3, 3.3, 0.3, { bevel: 0.03 }); for (const e of [-1, 1]) c.add(textSign(6, 3, t, { bg: col, align: 'center', glow: 1.0, font: DISPLAY }), x, G + 7.4, z + e * 0.17, e > 0 ? 0 : Math.PI); c.solid(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 5); }
+      // Market rows by the crossing.
+      for (let i = 0; i < 4; i++) { const z = -118 + i * 5.4, x = 38; if (!c.free(x, z, 2)) continue; b.box(M(null, i % 2 ? 0xd9372c : 0x1f8a4c, { rough: 0.7, snow: 0.7 }), x, G + 2.5, z, 3.2, 0.1, 4.4, { rz: 0.12 }); for (const s of [-1.4, 1.4]) for (const q of [-2, 2]) b.box(steel(), x + s, G + 1.2, z + q, 0.05, 2.5, 0.05); b.box(M('wood', 0xa9754a), x, G + 0.85, z, 1.6, 0.08, 3.8); for (let k = 0; k < 14; k++) b.sphere(M(null, [0xe88a1c, 0xb8261c, 0x6f9a2a, 0xe9d23a][k % 4], { rough: 0.5 }), x - 0.6 + r() * 1.2, G + 0.98, z - 1.7 + r() * 3.4, 0.1, 7); c.halo(x, G + 2.1, z, 0xffc070, 3); c.solid(x - 1, z - 2, x + 1, z + 2, 1); c.claim(x - 2, z - 3, x + 2, z + 3); }
+      plazaLamps(c, [[36, -96], [36, -44], [-36, -96], [-36, -30], [48, -70], [-50, -80]]); for (const x of [-44, 44]) parking(c, x, -100, -76, PI2, 0.4); c.walk.push([42, -60], [-42, -60], [-46, -104]);
     },
   },
 
   pavlovsky: {
-    plaza: 34, bus: 'Павловский тракт', cars: 20, west: ['tower', 'glass'], east: ['tower'], floors: [12, 17], trees: 'bare', backdrop: 'tower', backFloors: [16, 25], shops: ['Автозапчасти', 'Шины', 'Мебель', ...SHOPS],
+    bus: 'Павловский тракт', cars: 22, trees: 'bare', yard: ['bare', 'birch', 'spruce'], shops: ['Автозапчасти', 'Шины', 'Мебель', ...SHOPS], spawn: [-30, -112, -56, -66], own: ['europe'], limit: [56, 80], horizon: 'tower', looks: { panel: L('panel', '#c6cac9', { roof: 'flat', balconies: 'box' }), tower: [L('tower', '#d08a4a', { roof: 'flat' }), L('tower', '#7f98a8', { roof: 'flat' }), L('tower', '#c2b8a6', { roof: 'flat' })], mall: L('mall', '#b9c0c6', { fh: 5.5 }) },
     build(c) {
-      const { b, r } = c, gr = M('metal', 0x8b9298, { rough: 0.5, metal: 0.5, snow: 0.8 });
-      // Gantry with road signs across the avenue.
-      for (const x of [-13.6, 13.6]) { b.box(gr, x, G + 3.6, -40, 0.4, 7.4, 0.4); c.solid(x - 0.3, -40.3, x + 0.3, -39.7); } for (const y of [6.7, 7.4]) b.box(gr, 0, G + y, -40, 27.6, 0.16, 0.2); for (let x = -13; x < 13; x += 1.3) b.tube(gr, [x, G + 6.7, -40], [x + 1.3, G + 7.4, -40], 0.04, 5);
-      const road = (lines: string[], x: number) => { c.add(panel(7.6, 2.8, 110, (g, W, H) => { g.fillStyle = '#1b56a8'; g.fillRect(0, 0, W, H); g.strokeStyle = '#fff'; g.lineWidth = 8; g.strokeRect(12, 12, W - 24, H - 24); g.fillStyle = '#fff'; g.textBaseline = 'middle'; lines.forEach((t, i) => { const [a, d] = t.split('|'); g.font = `700 ${H * 0.2}px "Onest Variable"`; g.textAlign = 'left'; g.fillText(a, W * 0.1, H * (0.25 + i * 0.26)); g.textAlign = 'right'; g.fillText(d, W * 0.92, H * (0.25 + i * 0.26)); }); }, { glow: 0.85 }), x, G + 7, -40.16, Math.PI); b.box(gr, x, G + 7, -40.08, 7.7, 2.9, 0.08); };
+      const { b, r } = c, m = c.find('europe'), x = Math.max(...m.p.map((p) => p[0])), Z = -68, blue = M(null, 0x1f4f9a, { rough: 0.35, snow: 0.6 }), wh = M(null, 0xe9ecee, { rough: 0.35, snow: 0.8 }), gl = facade('glass', '#4d7488');
+      // Shopping centre: long white and blue front, glazed drum over the entrance.
+      raise(c, m, { style: 'mall', color: '#d5dade', roof: 'flat', fh: 6.4 }, true); b.at(x, G, Z, face(-1), () => { for (let i = -15; i <= 15; i++) if (Math.abs(i) > 3) b.box(i % 4 === 0 ? blue : wh, i * 4.1, 8.6, 0.2, 3.9, 7.4, 0.36, { bevel: 0.03 }); b.box(blue, 0, 13.2, 0.3, 128, 0.7, 0.9, { bevel: 0.08 }); b.cyl(gl, 0, 7.8, -1, 11, 11, 15.6, 36); b.cyl(wh, 0, 15.9, -1, 11.8, 11.8, 0.9, 36); for (let k = 0; k < 30; k++) { const a = (k / 30) * 6.283; b.box(steel(), Math.cos(a) * 11.05, 7.8, -1 + Math.sin(a) * 11.05, 0.12, 15, 0.12); } b.box(steel(), 0, 4.2, 11.4, 12, 0.35, 4); b.box(lamp(0xffe9c6, 2), 0, 4.0, 11.4, 10, 0.05, 3); }); c.solid(x - 2, Z - 11, x + 10, Z + 11, 14); letters(c, 'ЕВРОПА', x + 6, G + 18.4, Z, 27, 4.2, PI2, '#ffd23a', 2.4); c.halo(x + 8, G + 18, Z, 0x8a6a14, 26);
+      ([['КАТОК', -51, '#1f6fb0'], ['КИНО', -34, '#7a2a6a'], ['МЕБЕЛЬ', 34, '#c0562a'], ['ДЕТСКИЙ МИР', 51, '#2f8a5a']] as const).forEach(([t, q, bg]) => c.add(textSign(9, 5, t, { bg, align: 'center', glow: 1.2, font: DISPLAY, ppm: 90 }), x + 0.46, G + 8.7, Z + q, PI2)); c.pave(-54, -128, -33, -8, M('road', 0xffffff, { rough: 0.8 }));
+      // Gantry with road signs.
+      const gr = M('metal', 0x8b9298, { rough: 0.5, metal: 0.5, snow: 0.8 }); for (const q of [-13.6, 13.6]) { b.box(gr, q, G + 3.6, -36, 0.4, 7.4, 0.4); c.solid(q - 0.3, -36.3, q + 0.3, -35.7); } for (const y of [6.7, 7.4]) b.box(gr, 0, G + y, -36, 27.6, 0.16, 0.2);
+      const road = (lines: string[], px: number) => { c.add(panel(7.6, 2.8, 110, (g, W, H) => { g.fillStyle = '#1b56a8'; g.fillRect(0, 0, W, H); g.strokeStyle = '#fff'; g.lineWidth = 8; g.strokeRect(12, 12, W - 24, H - 24); g.fillStyle = '#fff'; g.textBaseline = 'middle'; lines.forEach((t, i) => { const [a, d] = t.split('|'); g.font = `700 ${H * 0.2}px "Onest Variable"`; g.textAlign = 'left'; g.fillText(a, W * 0.1, H * (0.25 + i * 0.26)); g.textAlign = 'right'; g.fillText(d, W * 0.92, H * (0.25 + i * 0.26)); }); }, { glow: 0.85 }), px, G + 7, -36.16, Math.PI); b.box(gr, px, G + 7, -36.08, 7.7, 2.9, 0.08); };
       road(['Аэропорт|9', 'Павловск|52', 'Камень-на-Оби|190'], -7); road(['Центр|7', 'Новосибирск|225', 'Рубцовск|290'], 7);
-      // Petrol station.
-      const X = 47, Z = -78; b.box(M(null, 0xf2f4f5, { rough: 0.35, snow: 1 }), X, G + 5.6, Z, 13, 0.9, 20, { bevel: 0.1 }); b.box(M(null, 0x1f9d55, { rough: 0.35, glow: 0.6 }), X, G + 5.6, Z, 13.1, 0.34, 20.1); for (const z of [-7, 0, 7]) for (let k = -1; k <= 1; k += 1) b.box(lamp(0xffffff, 4), X + k * 4, G + 5.13, Z + z, 1.4, 0.05, 1.4); for (const z of [-6, 6]) for (const x of [-3, 3]) { b.box(gr, X + x, G + 2.6, Z + z, 0.4, 5.2, 0.4); b.box(M(null, 0xe9ecee, { rough: 0.4 }), X + x, G + 0.95, Z + z + 1.2, 0.8, 1.9, 0.6, { bevel: 0.05 }); b.box(lamp(0x9fe8c4, 1.6), X + x - 0.41, G + 1.4, Z + z + 1.2, 0.02, 0.35, 0.4); b.box(stone(), X + x, G + 0.1, Z + z + 0.5, 1.4, 0.2, 3.4); c.solid(X + x - 0.7, Z + z - 1.2, X + x + 0.7, Z + z + 2.2, 2); } c.halo(X, G + 4, Z, 0x5a8a7a, 22);
-      b.box(M(null, 0xf2f4f5, { rough: 0.4, snow: 0.9 }), 60, G + 2.1, Z, 7, 4.2, 14, { bevel: 0.06 }); b.box(lamp(0xffeccb, 1.4), 56.46, G + 1.8, Z, 0.05, 2.6, 11); c.add(textSign(6, 0.7, 'Дорожный', { bg: '#1f9d55', align: 'center', glow: 1.4 }), 56.4, G + 3.7, Z, -Math.PI / 2); c.solid(56.4, Z - 7, 64, Z + 7, 5);
-      c.building({ x: 80, z: -118, d: 5, l: 7, floors: 24, style: 'tower', color: '#d08a4a' }); c.building({ x: 84, z: -84, d: 5, l: 7, floors: 19, style: 'tower', color: '#7f98a8' }); c.building({ x: 80, z: -48, d: 5, l: 7, floors: 22, style: 'tower', color: '#c2b8a6' });
-      plazaLamps(c, [[35, -96], [35, -60], [60, -98], [60, -58]]); for (let i = 0; i < 7; i++) c.tree(i % 2 ? 'spruce' : 'bare', 37 + r() * 20, i % 2 ? -114 + r() * 10 : -46 + r() * 7, 0.8 + r() * 0.3); c.walk.push([36, -80], [36, -100], [52, -98]);
+      for (const z of [-126, -98, -40, -16]) { for (const q of [38, 46]) if (r() < 2) c.car(-q, z + (q - 40) * 0.2, PI2 + (r() - 0.5) * 0.1); } parking(c, -37, -122, -88, 0.0 + PI2, 0.6); parking(c, -37, -48, -12, PI2, 0.6); plazaLamps(c, [[-34, -84], [-34, -52], [-50, -120], [-50, -16], [36, -90], [36, -50]]); c.walk.push([-44, -84], [-44, -52]);
     },
   },
 
   vlasikha: {
-    plaza: 44, village: true, bus: 'Посёлок Власиха', cars: 4, west: [], east: [], floors: [1, 2], trees: 'pine', backdrop: 'brick', backFloors: [2, 3], shops: SHOPS,
+    village: true, bus: 'Посёлок Власиха', cars: 5, trees: 'pine', yard: ['pine', 'pine', 'birch', 'spruce'], yardTrees: 240, shops: SHOPS, spawn: [14, -34, 46, 2], limit: [90, 90], horizon: 'pine', looks: { izba: [], block: L('silicate', '#c9b79a', { roof: 'low', balconies: undefined }) }, special: [[-51, -38, { style: 'brick', color: '#c07a5a', floors: 3, roof: 'hip', shops: undefined }]],
     build(c) {
-      const { b, r } = c;
-      // Log houses with carved windows, fences and smoking stoves.
-      const izba = (x: number, z: number, face: 1 | -1, hue: number) => {
-        const w = 7.4, l = 8.6, h = 3.3, log = M('log', [0xa87a4e, 0x8d6440, 0xb98a58][Math.floor(r() * 3)], { rough: 0.9 }), rf = M('metal', [0x6d3a30, 0x3f5a4a, 0x4a5560][Math.floor(r() * 3)], { rough: 0.7, snow: 1 }), tr = M(null, hue, { rough: 0.6 }), wh = M(null, 0xf3f3ee, { rough: 0.6, snow: 0.5 });
-        b.at(x, G, z, face > 0 ? 0 : Math.PI, () => {
-          b.box(stone(), 0, 0.25, 0, w + 0.2, 0.5, l + 0.2); b.box(log, 0, 0.5 + h / 2, 0, w, h, l); for (const s of [-1, 1]) for (const q of [-1, 1]) b.box(log, (s * w) / 2, 0.5 + h / 2, (q * l) / 2, 0.34, h, 0.34);
-          const e = 0.7, rh = 3.1, y = 0.5 + h; for (const s of [-1, 1]) { const a: [number, number, number] = [0, y + rh, s > 0 ? l / 2 + e : -l / 2 - e], d: [number, number, number] = [0, y + rh, s > 0 ? -l / 2 - e : l / 2 + e], p: [number, number, number] = [s * (w / 2 + e), y - 0.45, d[2]], q: [number, number, number] = [s * (w / 2 + e), y - 0.45, a[2]]; b.quad(rf, q, p, d, a); b.quad(M('wood', 0x8d6a48), a, d, p, q); }
-          for (const q of [-1, 1]) { b.shape(M('wood', 0xb58a5c, { rough: 0.8 }), [[-w / 2, 0], [w / 2, 0], [0, rh - 0.4]], 0.1, 0, y, (q * l) / 2 - 0.05); }
-          const win = (px: number, pz: number, ry: number) => b.at(px, 2.15, pz, ry, () => { b.box(tr, 0, 0, 0.05, 1.5, 1.75, 0.1); b.box(wh, 0, 0, 0.09, 1.12, 1.3, 0.08); b.box(lamp(0xffc878, 1.5), 0, 0, 0.12, 0.94, 1.12, 0.05); b.box(wh, 0, 0, 0.15, 0.05, 1.12, 0.04); b.box(wh, 0, 0.2, 0.15, 0.94, 0.05, 0.04); b.shape(tr, [[-0.85, 0], [0.85, 0], [0.5, 0.28], [0, 0.5], [-0.5, 0.28]], 0.1, 0, 0.88, 0.02); for (const s of [-1, 1]) b.box(tr, s * 0.98, 0, 0.05, 0.42, 1.3, 0.06); });
-          for (const q of [-2.6, 0, 2.6]) win(w / 2, q, Math.PI / 2); win(-1.6, l / 2, 0); win(1.6, l / 2, 0); win(0, -l / 2, Math.PI);
-          b.box(M('brick', 0xa55a44, { snow: 0.8 }), -1.2, y + rh, 1.2, 0.7, 2.2, 0.7);
-        });
-        const cx = x + (face > 0 ? -1.2 : 1.2); c.smoke(cx, G + 8, z + (face > 0 ? 1.2 : -1.2), 1.5, 15); c.solid(x - w / 2 - 0.2, z - l / 2 - 0.2, x + w / 2 + 0.2, z + l / 2 + 0.2, 6); c.halo(x + face * 5, G + 2, z, 0x5a3a18, 9);
-      };
-      const picket = (x: number, z0: number, z1: number, col: number) => { const m = M('wood', col, { rough: 0.8, snow: 0.7 }); for (let z = z0; z < z1; z += 0.2) b.box(m, x, G + 0.62, z, 0.04, 1.15 + 0.08 * Math.sin(z * 9), 0.13); for (const y of [0.35, 0.95]) b.box(m, x + 0.05, G + y, (z0 + z1) / 2, 0.05, 0.08, z1 - z0); c.solid(x - 0.1, z0, x + 0.1, z1, 1.4); };
-      const hue = [0x2d6fb0, 0xe9e9e2, 0x2f8a5a, 0x5a9ac0]; let i = 0;
-      for (const z of [-152, -134, -116, -64, -44, -22, -2]) { izba(-40, z, 1, hue[i++ % 4]); picket(-33.4, z - 8, z + 8, [0x4d7a94, 0x7d5a3c, 0x5d7a55][i % 3]); } for (const z of [-154, -134, -18, 2]) { izba(40.5, z, -1, hue[i++ % 4]); picket(33.4, z - 8, z + 8, [0x4d7a94, 0x7d5a3c][i % 2]); }
-      // Wooden chapel in the clearing.
-      const X = 56, Z = -80, log = M('log', 0xb98a58, { rough: 0.9 }), rf = M('metal', 0x3f5a4a, { rough: 0.7, snow: 0.9 }); b.box(stone(), X, G + 0.3, Z, 9, 0.6, 9); b.box(log, X, G + 3.2, Z, 6.6, 5.4, 6.6); b.cyl(rf, X, G + 7.3, Z, 5.4, 2.0, 2.8, 4, { ry: Math.PI / 4 }); b.cyl(log, X, G + 9.7, Z, 1.6, 1.6, 2.6, 8); b.cyl(rf, X, G + 11.6, Z, 2.2, 0.6, 1.4, 8); b.cyl(log, X, G + 12.6, Z, 0.5, 0.5, 1, 10); b.lathe(gold(), X, G + 13, Z, [[0.45, 0], [0.8, 0.4], [0.85, 0.8], [0.55, 1.4], [0.15, 1.95], [0.04, 2.4], [0, 2.4]], 20); b.box(gold(), X, G + 16.1, Z, 0.07, 1.4, 0.07); b.box(gold(), X, G + 16.3, Z, 0.07, 0.07, 0.8); b.box(gold(), X, G + 15.9, Z, 0.07, 0.07, 0.4, { rx: 0.4 });
-      b.box(log, X - 4.2, G + 2, Z, 2, 3, 3); b.box(rf, X - 4.3, G + 3.7, Z, 2.8, 0.2, 3.8); b.box(M('wood', 0x7a4a2c), X - 5.23, G + 1.8, Z, 0.08, 2.4, 1.4); b.box(lamp(0xffd08a, 2.5), X - 5.25, G + 3.25, Z, 0.08, 0.2, 0.3); for (const s of [-1, 1]) b.box(lamp(0xffc070, 1.5), X - 3.33, G + 3.6, Z + s * 2.4, 0.05, 1.3, 0.6); c.halo(X - 5.4, G + 3, Z, 0xffb060, 4); c.solid(X - 5.3, Z - 4.4, X + 4.4, Z + 4.4, 8);
-      // Pines all around.
-      for (let k = 0; k < 170; k++) { const side = r() < 0.5 ? 1 : -1, x = side * (52 + r() * 70), z = -205 + r() * 250; if (side > 0 && x < 76 && z > -122 && z < -38 && Math.hypot(x - X, z - Z) < 15 + r() * 9) continue; if (side > 0 && x < 48 && z > -124 && z < -36) continue; c.tree('pine', x, z, 0.85 + r() * 0.5); }
-      for (const [x, z] of [[38, -104], [44, -112], [37, -58], [45, -50], [66, -106], [68, -58]]) c.tree('pine', x, z, 1 + r() * 0.3); for (const [x, z] of [[41, -96], [42, -63], [62, -98]]) c.tree('spruce', x, z, 0.8);
-      // Snowman and firewood.
-      const sn = M('snow', 0xffffff, { rough: 0.9 }); b.sphere(sn, 37, G + 0.5, -73, 0.62, 18); b.sphere(sn, 37, G + 1.35, -73, 0.44, 16); b.sphere(sn, 37, G + 1.98, -73, 0.29, 14); b.cyl(M(null, 0xe8761c), 36.68, G + 1.98, -73, 0.05, 0.005, 0.34, 8, { rz: Math.PI / 2 }); for (const q of [-0.1, 0.1]) b.sphere(blackMat(), 36.75, G + 2.07, -73 + q, 0.032, 6); b.cyl(M(null, 0x3a6ea5, { snow: 0.3 }), 37, G + 2.3, -73, 0.2, 0.17, 0.26, 12); b.torus(M(null, 0xc9402f), 37, G + 1.72, -73, 0.27, 0.06, 18, { rx: Math.PI / 2 }); c.solid(36.5, -73.5, 37.5, -72.5, 2);
-      for (let q = 0; q < 26; q++) b.cyl(M('wood', q % 3 ? 0xc49a66 : 0x9a6a40), -31.6, G + 0.13 + Math.floor(q / 9) * 0.23, -76 + (q % 9) * 0.25 + (Math.floor(q / 9) % 2) * 0.12, 0.12, 0.12, 0.9, 9, { rz: Math.PI / 2 });
-      plazaLamps(c, [[36, -90], [36, -68], [47, -88], [47, -72]]); c.walk.push([42, -80], [46, -88], [40, -70]);
+      const { b } = c;
+      // Snowman, firewood, a well and a swing in the yards.
+      const sn = M('snow', 0xffffff, { rough: 0.9 }), X = 30.2, Z = -70; b.sphere(sn, X, G + 0.5, Z, 0.62, 18); b.sphere(sn, X, G + 1.35, Z, 0.44, 16); b.sphere(sn, X, G + 1.98, Z, 0.29, 14); b.cyl(M(null, 0xe8761c), X - 0.32, G + 1.98, Z, 0.05, 0.005, 0.34, 8, { rz: PI2 }); for (const q of [-0.1, 0.1]) b.sphere(blackMat(), X - 0.25, G + 2.07, Z + q, 0.032, 6); b.cyl(M(null, 0x3a6ea5, { snow: 0.3 }), X, G + 2.3, Z, 0.2, 0.17, 0.26, 12); b.torus(M(null, 0xc9402f), X, G + 1.72, Z, 0.27, 0.06, 18, { rx: PI2 }); c.solid(X - 0.5, Z - 0.5, X + 0.5, Z + 0.5, 2);
+      for (let q = 0; q < 34; q++) b.cyl(M('wood', q % 3 ? 0xc49a66 : 0x9a6a40), -31.8, G + 0.13 + Math.floor(q / 12) * 0.23, -78 + (q % 12) * 0.25 + (Math.floor(q / 12) % 2) * 0.12, 0.12, 0.12, 0.9, 9, { rz: PI2 }); c.solid(-32.3, -78.2, -31.3, -74.8, 1);
+      const w = M('log', 0x8d6a48, { rough: 0.9 }), wx = 29.6, wz = -112; for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { b.box(w, wx + s * 0.7, G + 0.1 + i * 0.2, wz, 0.16, 0.18, 1.7); b.box(w, wx, G + 0.2 + i * 0.2, wz + s * 0.7, 1.7, 0.18, 0.16); } for (const s of [-1, 1]) { b.box(w, wx, G + 1.5, wz + s * 0.8, 0.14, 2.6, 0.14); b.box(M('wood', 0x6b5a48, { snow: 1 }), wx + s * 0.55, G + 2.85, wz, 1.4, 0.08, 2.2, { rz: -s * 0.7 }); } b.cyl(w, wx, G + 1.6, wz, 0.13, 0.13, 1.6, 12, { rx: PI2 }); c.solid(wx - 0.9, wz - 0.9, wx + 0.9, wz + 0.9, 3);
+      plazaLamps(c, [[18, -40], [-18, -96], [18, -124]]); c.walk.push([22, -50], [-24, -60]);
     },
   },
-} satisfies Partial<Record<StationId, StreetPlan>>;
 
-export const PLANS: Record<StationId, StreetPlan> = { ...BUILT, pokrovskaya: BUILT.demidovskaya, yubileyny: BUILT.vlasikha, potok: BUILT.transmash, izumrudny: BUILT.oktyabrya };
+  pokrovskaya: {
+    bus: 'Покровский собор', cars: 7, trees: 'bare', yard: ['bare', 'birch', 'bare', 'poplar'], yardTrees: 150, shops: SHOPS, spawn: [6, -84, -44, -42], own: ['cathedral'], limit: [92, 60], looks: { block: L('tower', '#c98a5a', { roof: 'flat' }), brick: RED }, special: [[200, 40, { style: 'tower', color: '#d08a4a', floors: 25 }]],
+    build(c) { pokrovskyCathedral(c); plazaLamps(c, [[-30.5, -62], [-30.5, -36], [30.5, -52]]); c.walk.push([-28, -40], [-28, -56]); },
+  },
+
+  yubileyny: {
+    bus: 'Парк Юбилейный', cars: 9, trees: 'birch', yard: ['pine', 'birch', 'pine', 'spruce'], yardTrees: 260, shops: SHOPS, spawn: [-17, -50, -37, -67], empty: [[-95, -110, -32, -54]], limit: [96, 60], looks: { izba: undefined, block: L('silicate', '#c9c2b0', { roof: 'low' }), brick: L('mall', '#5f93b8', { fh: 4.4 }) },
+    build(c) {
+      const { b, r } = c, wh = whitewash(), Z = -66;
+      // Park arch and the main alley.
+      for (const s of [-1, 1]) { for (const q of [0, 2.4]) b.lathe(wh, -36 - q, G, Z + s * 5, [[0.75, 0], [0.75, 0.6], [0.52, 0.8], [0.46, 5.6], [0.72, 6]], 20); b.box(wh, -37.2, G + 0.2, Z + s * 5, 4.4, 0.4, 2.2); c.solid(-39.2, Z + s * 5 - 0.8, -35.2, Z + s * 5 + 0.8, 6); } b.box(wh, -37.2, G + 6.7, Z, 4.2, 1.3, 13, { bevel: 0.08 }); b.box(wh, -37.2, G + 7.5, Z, 4.8, 0.3, 13.8, { bevel: 0.08 }); c.add(textSign(11, 0.95, 'ПАРК ЮБИЛЕЙНЫЙ', { bg: 'rgba(0,0,0,0)', fg: '#1f7a4a', glow: 1.2, align: 'center', font: DISPLAY }), -35.06, G + 6.7, Z, PI2); c.pave(-94, Z - 3.6, -31, Z + 3.6);
+      for (const [a, e] of [[-160, Z - 7], [Z + 7, -22]]) for (let z = a; z < e; z += 3) { if (!c.free(-34, z + 1.5, 1)) continue; b.box(wh, -34, G + 0.85, z, 0.4, 1.7, 0.4); for (let k = 0; k < 7; k++) b.box(M('metal', 0x2f7a5a, { rough: 0.5 }), -34, G + 0.8, z + 0.4 + k * 0.37, 0.04, 1.3, 0.04); b.box(M('metal', 0x2f7a5a, { rough: 0.5 }), -34, G + 1.35, z + 1.5, 0.05, 0.06, 2.6); c.solid(-34.2, z, -33.8, z + 3, 1.7); }
+      for (let x = -44; x > -92; x -= 11) { for (const s of [-1, 1]) { c.lampPost(x, Z + s * 4.4, 4.4); b.box(M('wood', 0xa9754a, { rough: 0.7, snow: 0.8 }), x - 5, G + 0.46, Z + s * 4.6, 1.9, 0.07, 0.5); for (const e of [-0.7, 0.7]) b.box(darkSteel(), x - 5 + e, G + 0.22, Z + s * 4.6, 0.07, 0.44, 0.46); c.solid(x - 6, Z + s * 4.6 - 0.3, x - 4, Z + s * 4.6 + 0.3, 0.8); } }
+      // Skating rink and a snow slide.
+      b.at(-66, G + 0.006, Z - 30, 0, () => b.floor(M(null, 0xbcd8e6, { rough: 0.1, env: 1.5 }), -15, -11, 15, 11, 0)); for (const [x0, z0, x1, z1] of [[-81.4, Z - 41.4, -50.6, Z - 41], [-81.4, Z - 19, -68, Z - 18.6], [-64, Z - 19, -50.6, Z - 18.6], [-81.4, Z - 41.4, -81, Z - 18.6], [-51, Z - 41.4, -50.6, Z - 18.6]]) { b.span(M(null, 0xf0f2f3, { rough: 0.5, snow: 0.6 }), x0, G, z0, x1, G + 1.05, z1); b.span(M(null, 0x1d6fd1, { rough: 0.5 }), x0 - 0.02, G + 0.95, z0 - 0.02, x1 + 0.02, G + 1.08, z1 + 0.02); c.solid(x0, z0, x1, z1, 1.1); } c.claim(-83, Z - 43, -49, Z - 17); for (const x of [-78, -54]) c.lampPost(x, Z - 17, 4.4);
+      for (let i = 0; i < 16; i++) c.tree(r() < 0.6 ? 'birch' : 'spruce', -40 - r() * 50, Z + (r() < 0.5 ? -1 : 1) * (7 + r() * 7), 0.9 + r() * 0.3); c.walk.push([-44, Z], [-70, Z], [-86, Z], [-60, Z + 2]);
+    },
+  },
+
+  potok: {
+    bus: 'Поток', cars: 12, trees: 'poplar', yard: ['poplar', 'bare', 'birch', 'bare'], yardTrees: 220, shops: ['Кулинария', 'Часы', ...SHOPS], spawn: [16, -144, -46, -174], own: ['yunost'], limit: [70, 70], looks: { block: [L('silicate', '#cfc6b4', { roof: 'low', balconies: 'box' }), L('silicate', '#b98a6c', { roof: 'low', balconies: 'box' }), L('panel', '#bfc4c4', { roof: 'flat', balconies: 'box' })], stalin: [L('silicate', '#c4ab8c', { roof: 'hip', balconies: 'iron' }), YELLOW], brick: L('brick', '#b9785c', { roof: 'hip', fh: 3.2 }) },
+    build(c) {
+      const { b } = c, m = c.find('yunost'), x = Math.max(...m.p.map((p) => p[0])), Z = frame(m.p).z, wh = M('plaster', 0xe6e3da, { rough: 0.7, snow: 0.9 });
+      // Former cinema: glazed foyer, a mosaic band and tall letters.
+      raise(c, m, { style: 'mall', color: '#c9c2b4', roof: 'flat', fh: 4.6 }, true); b.at(x, G, Z, face(-1), () => { b.box(lamp(0xffe2b0, 1.1), 0, 2.9, 0.12, 40, 4.6, 0.1); for (let i = -14; i <= 14; i++) b.box(wh, i * 1.45, 2.9, 0.3, 0.16, 4.8, 0.36); b.box(wh, 0, 5.5, 1.6, 42, 0.5, 3.6, { bevel: 0.05 }); b.box(M('mosaic', 0x4f9ab8, { rough: 0.4 }), 0, 7.5, 0.2, 41, 3.2, 0.2); for (let k = 0; k < 9; k++) { const q = (k - 4) * 4.5; b.cyl(M('mosaic', [0xe07a2c, 0xf0c04a, 0xe9e4d6][k % 3], { rough: 0.4 }), q, 7.5 + 0.5 * Math.sin(k * 1.9), 0.33, 1.0, 1.0, 0.06, 28, { rx: PI2 }); } }); letters(c, 'ЮНОСТЬ', x + 0.8, G + 10.8, Z, 17, 2.6, PI2, '#ff5a3a', 2.4); c.halo(x + 4, G + 10, Z, 0x8a2a14, 18);
+      plazaLamps(c, [[-33, -140], [36, -96], [36, -60], [-36, -90]]); for (const x2 of [-40, 40]) parking(c, x2, -86, -62, PI2, 0.35); c.walk.push([-28, -146], [40, -30]);
+    },
+  },
+
+  izumrudny: {
+    bus: 'Парк «Изумрудный»', cars: 12, trees: 'bare', yard: ['pine', 'birch', 'poplar', 'spruce'], yardTrees: 280, shops: SHOPS, spawn: [17, -50, 38, -72], limit: [60, 96], kiosk: [-34, -110], empty: [[32, -86, 95, -54]], looks: { block: [YELLOW, L('silicate', '#c4ab8c', { roof: 'low', balconies: 'box' })], stalin: [L('stalin', '#cfa85a', { roof: 'hip', balconies: 'iron' }), L('stalin', '#8f6f52', { roof: 'hip', balconies: 'iron' })], brick: RED, tower: [L('tower', '#c99a4a', { roof: 'flat' }), L('tower', '#5a4a40', { roof: 'flat' })] },
+    build(c) {
+      const { b, r } = c, wh = whitewash(), X = 36, Z = -70;
+      // White gate of the park: two pavilions, paired columns and a long fence.
+      b.at(X, G, Z, face(1), () => {
+        for (const s of [-1, 1]) { b.box(wh, s * 9.6, 2.6, -1.5, 5, 5.2, 4.6, { bevel: 0.05 }); archWindow(c, s * 9.6, 1.0, 0.82, 1.5, 3, wh, lamp(0xffd9a0, 1.1)); b.box(wh, s * 9.6, 5.4, -1.5, 5.8, 0.5, 5.4, { bevel: 0.06 }); for (const q of [3.4, 5.4]) for (const d of [0.3, -3.2]) { b.lathe(wh, s * q, 0, d, [[0.66, 0], [0.66, 0.4], [0.46, 0.7], [0.4, 5.6], [0.62, 6]], 20); } }
+        b.box(wh, 0, 6.6, -1.45, 13.4, 1.4, 4.8, { bevel: 0.06 }); b.box(wh, 0, 7.45, -1.45, 14.4, 0.35, 5.6, { bevel: 0.06 }); b.shape(wh, [[-6.8, 0], [6.8, 0], [0, 2.6]], 4.4, 0, 7.6, -3.6); b.torus(M(null, 0x1f8a5a, { rough: 0.3, glow: 0.3 }), 0, 8.5, 0.86, 0.6, 0.12, 6);
+      }); for (const s of [-1, 1]) { c.solid(X - 1, Z + s * 9.6 - 2.6, X + 4, Z + s * 9.6 + 2.6, 5); for (const q of [3.4, 5.4]) c.solid(X - 0.9, Z + s * q - 0.5, X + 3.8, Z + s * q + 0.5, 5); }
+      c.add(textSign(11, 1.0, 'ИЗУМРУДНЫЙ', { bg: 'rgba(0,0,0,0)', fg: '#12784a', glow: 1.3, align: 'center', font: DISPLAY }), X - 0.98, G + 6.6, Z, face(1));
+      for (const [a, e] of [[-168, Z - 13], [Z + 13, 8]]) for (let z = a; z < e; z += 3.2) { b.box(wh, 34.6, G + 1.0, z, 0.5, 2.0, 0.5); b.box(wh, 34.6, G + 2.08, z, 0.66, 0.16, 0.66); b.box(wh, 34.6, G + 0.25, z + 1.6, 0.34, 0.5, 2.8); for (let k = 0; k < 8; k++) b.box(wh, 34.6, G + 1.05, z + 0.4 + k * 0.34, 0.07, 1.2, 0.07); b.box(wh, 34.6, G + 1.68, z + 1.6, 0.14, 0.12, 2.8); c.solid(34.4, z, 34.8, z + 3.2, 2); }
+      c.pave(X + 1, Z - 4, 95, Z + 4); for (let x = 46; x < 94; x += 11) for (const s of [-1, 1]) { c.lampPost(x, Z + s * 4.8, 4.4); b.box(M('wood', 0xa9754a, { rough: 0.7, snow: 0.8 }), x + 5, G + 0.46, Z + s * 5, 1.9, 0.07, 0.5); for (const e of [-0.7, 0.7]) b.box(darkSteel(), x + 5 + e, G + 0.22, Z + s * 5, 0.07, 0.44, 0.46); c.solid(x + 4, Z + s * 5 - 0.3, x + 6, Z + s * 5 + 0.3, 0.8); }
+      // Blue kiosk and an ice town.
+      b.box(M(null, 0x2f7fc0, { rough: 0.45, snow: 0.6 }), 47, G + 1.4, Z - 10, 3.4, 2.8, 2.8, { bevel: 0.05 }); b.box(lamp(0xffe2b0, 1.4), 47, G + 1.75, Z - 8.57, 2.6, 1.1, 0.04); b.box(M(null, 0xf2f4f5, { snow: 1 }), 47, G + 2.95, Z - 10, 4.2, 0.24, 3.8, { bevel: 0.05 }); c.add(textSign(2.8, 0.42, 'Мороженое', { bg: '#1f5a94', glow: 1.4, align: 'center' }), 47, G + 2.6, Z - 8.54, 0); c.solid(45.2, Z - 11.5, 48.8, Z - 8.5, 3); c.claim(44, Z - 13, 50, Z - 7);
+      newYearTree(c, 72, Z + 16, 13); const ic = ice(), arc = archPts(-2.2, 2.2, 2.4, 4.6, 14), arI = archPts(-1.5, 1.5, 2.4, 3.8, 14); b.shape(ic, [[-2.2, 0], ...arc, [2.2, 0], [1.5, 0], ...[...arI].reverse(), [-1.5, 0]], 0.7, 62, G, Z + 9); for (const x of [60, 64]) c.solid(x - 0.4, Z + 8.9, x + 0.4, Z + 9.8); c.halo(62, G + 2, Z + 9.4, 0x4aa8ff, 9); c.claim(56, Z + 6, 84, Z + 28);
+      for (let i = 0; i < 14; i++) c.tree(r() < 0.5 ? 'birch' : 'pine', 42 + r() * 50, Z + (r() < 0.5 ? -1 : 1) * (8 + r() * 8), 0.8 + r() * 0.3); c.walk.push([44, Z], [66, Z], [88, Z], [58, Z + 2]);
+    },
+  },
+};

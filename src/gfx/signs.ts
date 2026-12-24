@@ -142,7 +142,7 @@ export const textSign = (w: number, h: number, text: string, o: { bg?: string; f
     const s = fit(g, text, mw, H * (o.sub ? 0.4 : 0.5), f, 700); g.font = `700 ${s}px ${f}`;
     g.fillText(text, tx, H * (o.sub ? 0.38 : 0.53));
     if (o.sub) { g.globalAlpha = 0.72; const s2 = fit(g, o.sub, mw, H * 0.22, TEXT, 500); g.font = `500 ${s2}px ${TEXT}`; g.fillText(o.sub, tx, H * 0.74); g.globalAlpha = 1; }
-  }, { glow: o.glow ?? 1.1 });
+  }, { glow: o.glow ?? 1.1, alpha: o.bg === 'rgba(0,0,0,0)' });
 
 /** Line shapes on the diagram, in its own units. The ring is drawn separately as a circle. */
 export const SCHEMA_PATHS: [LineId, [number, number][]][] = [
