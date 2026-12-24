@@ -23,6 +23,23 @@ export const mirrorUniforms = {
 
 const cache = new Map<string, THREE.Material>();
 
+/**
+ * Distant bumps average out in the mip chain; turning the lost detail into roughness keeps
+ * highlights from sparkling as the camera moves.
+ */
+const calmBumps = (s: { fragmentShader: string }) => {
+  s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#ifdef USE_NORMALMAP_TANGENTSPACE
+{
+  vec3 tn = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0; tn.xy *= normalScale;
+  float ln = min(length(tn), 1.0), va = (1.0 - ln) / max(ln, 0.05);
+  vec2 fw = fwidth(vNormalMapUv * 512.0); float far = smoothstep(1.0, 6.0, max(fw.x, fw.y));
+  roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + va * 1.4 + far * 0.12 * dot(normalScale, normalScale)), 0.0, 1.0);
+  normal = normalize(mix(normal, nonPerturbedNormal, far * 0.75));
+}
+#endif`);
+};
+
 export function M(kind: SurfaceKind | null, color: THREE.ColorRepresentation, o: MatOpt = {}): THREE.MeshStandardMaterial {
   const key = `${kind}|${new THREE.Color(color).getHexString()}|${JSON.stringify(o)}`;
   const hit = cache.get(key);
@@ -35,7 +52,7 @@ export function M(kind: SurfaceKind | null, color: THREE.ColorRepresentation, o:
     envMapIntensity: o.env ?? 1,
     side: o.double ? THREE.DoubleSide : THREE.FrontSide,
   });
-  if (s) m.normalScale.setScalar(o.bump ?? 1);
+  if (s) { m.normalScale.setScalar(o.bump ?? 1); m.onBeforeCompile = calmBumps; m.customProgramCacheKey = () => 'calm'; }
   if (o.glow) { m.emissive.set(color); m.emissiveMap = s?.map ?? null; m.emissiveIntensity = o.glow; }
   if (o.opacity !== undefined) { m.transparent = true; m.opacity = o.opacity; m.depthWrite = false; m.userData.order = 5; }
   m.userData.tile = o.tile ?? (kind ? TILE[kind] : 1);
@@ -66,6 +83,7 @@ export const rubber = () => M(null, 0x141517, { rough: 0.62 });
 
 export function addSnow(m: THREE.MeshStandardMaterial, amount: number) {
   m.onBeforeCompile = (s) => {
+    calmBumps(s);
     s.uniforms.uSnow = { value: amount };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp; varying vec3 vSnowP;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -86,6 +104,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.89, 0.96), snK);`)
 
 function addMirror(m: THREE.MeshStandardMaterial, strength: number) {
   m.onBeforeCompile = (s) => {
+    calmBumps(s);
     Object.assign(s.uniforms, mirrorUniforms, { uMirrorK: { value: strength } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>

@@ -229,10 +229,10 @@ const oktyabrya: Theme = (c) => {
     b.box(lamp(0xfff2e0, 4.2), 0, 5.13, z, 13.0, 0.04, 0.13, { ry: d * 0.42 });
   }, 40, 1.75);
   for (const s of SIDES) {
-    b.span(conc, s * WALLX, -1.5, Z0, s * (WALLX + 0.1), 4.6, Z1);
-    b.span(black, s * (WALLX - 0.03), -1.5, Z0, s * (WALLX + 0.1), 0.35, Z1);
+    b.span(conc, s * WALLX, 0.34, Z0, s * (WALLX + 0.1), 4.6, Z1);
+    b.span(black, s * (WALLX - 0.03), -1.52, Z0, s * (WALLX + 0.1), 0.35, Z1);
     // Supergraphics: wedges, bars and discs on the track wall.
-    const x = s * (WALLX - 0.03), ry = -s * Math.PI / 2;
+    const x = s * (WALLX - 0.01), ry = -s * Math.PI / 2;
     along(28, (z, i) => {
       b.shape(red, [[-3.2, 0.5], [3.4, 1.7], [-3.2, 3.6]], 0.03, x, 0, z, { ry });
       b.shape(black, [[3.6, 0.6], [4.0, 0.6], [5.2, 4.3], [4.8, 4.3]], 0.03, x, 0, z, { ry });
@@ -365,7 +365,7 @@ const kosmonavtov: Theme = (c) => {
   const alu = M('metal', 0xb9c2cc, { rough: 0.38, metal: 0.85 });
   for (const s of SIDES) {
     b.span(alu, s * WALLX, -1.5, Z0, s * (WALLX + 0.1), 2.7, Z1); b.span(lamp(0x8fbcff, 3.5), s * (WALLX - 0.12), 2.7, Z0, s * (WALLX - 0.04), 2.74, Z1); b.span(alu, s * WALLX, 2.6, Z0, s * (WALLX - 0.16), 2.7, Z1);
-    along(3, (z) => b.box(M(null, 0x565f6b, { rough: 0.5 }), s * WALLX, 1.2, z, 0.012, 2.9, 0.03), 41);
+    along(3, (z) => b.box(M(null, 0x565f6b, { rough: 0.5 }), s * WALLX, 1.2, z, 0.03, 2.9, 0.03), 41);
     // Lit portholes.
     along(6, (z) => { const ry = Math.PI / 2; b.torus(alu, s * (WALLX - 0.03), 0.42, z, 0.42, 0.06, 36, { ry }); b.cyl(lamp(0x3d7be0, 1.3), s * (WALLX - 0.01), 0.42, z, 0.4, 0.4, 0.03, 32, { rz: ry }); b.cyl(lamp(0xd8ecff, 2.2), s * (WALLX - 0.03), 0.52, z + 0.09, 0.13, 0.13, 0.03, 24, { rz: ry }); }, 40, 3);
   }
@@ -424,7 +424,7 @@ const vokzal: Theme = (c) => {
   for (const s of SIDES) {
     b.span(trav, s * WALLX, 0.4, Z0, s * (WALLX + 0.1), 3.05, Z1); b.span(M('stone', 0x6d5a45, { rough: 0.45 }), s * (WALLX - 0.04), -1.5, Z0, s * (WALLX + 0.1), 0.4, Z1);
     // Blind arches between the ribs.
-    along(6, (z) => { const a = archPts(-1.5, 1.5, 1.75, 2.75, 16), pts: P2[] = [[-1.5, 0.6], ...a, [1.5, 0.6]]; b.shape(M('metroTile', 0x7f9c8b, { rough: 0.3 }), pts, 0.02, s * (WALLX - 0.02), 0, z, { ry: -s * Math.PI / 2 }); b.torus(green, s * (WALLX - 0.03), 1.75, z, 1.5, 0.05, 28, { ry: Math.PI / 2 }, Math.PI); }, 40, 3);
+    along(6, (z) => { const a = archPts(-1.5, 1.5, 1.75, 2.75, 16), pts: P2[] = [[-1.5, 0.6], ...a, [1.5, 0.6]]; b.shape(M('metroTile', 0x7f9c8b, { rough: 0.3 }), pts, 0.04, s * (WALLX - 0.005), 0, z, { ry: -s * Math.PI / 2 }); b.torus(green, s * (WALLX - 0.03), 1.75, z, 1.5, 0.05, 28, { ry: Math.PI / 2 }, Math.PI); }, 40, 3);
   }
   // Large hanging clocks showing real time.
   for (const z of [-12, 12]) for (const s of SIDES) {
@@ -482,7 +482,7 @@ const malakhova: Theme = (c) => {
     b.span(cream, s * WALLX, 0.4, Z0, s * (WALLX + 0.1), 4.7, Z1); b.span(brown, s * (WALLX - 0.03), -1.5, Z0, s * (WALLX + 0.1), 0.4, Z1); b.span(org, s * (WALLX - 0.03), 3.3, Z0, s * WALLX, 3.9, Z1);
     along(12, (z) => {
       const ry = -s * Math.PI / 2, x = s * (WALLX - 0.02);
-      [[1.9, 0xb5481b], [1.55, 0xe06a24], [1.2, 0xf0a030], [0.85, 0xf6cf6a], [0.5, 0xfff1cf]].forEach(([R, col], k) => { const p = archPts(-R, R, 0.42, 0.42 + R, 24); b.shape(M('mosaic', col, { rough: 0.25 }), [...p], 0.05 + k * 0.035, x, 0, z, { ry }); });
+      [[1.9, 0xb5481b], [1.55, 0xe06a24], [1.2, 0xf0a030], [0.85, 0xf6cf6a], [0.5, 0xfff1cf]].forEach(([R, col], k) => { const p = archPts(-R, R, 0.42, 0.42 + R, 24); b.shape(M('mosaic', col, { rough: 0.25 }), [...p], 0.05 + k * 0.035, x + s * k * 0.004, 0, z, { ry }); });
     }, 36);
   }
   const fl = M('terrazzo', 0xe3d6c1, { rough: 0.26, mirror: 0.75 }), br = M('terrazzo', 0x7d4a30, { rough: 0.26, mirror: 0.75 }), orf = M('terrazzo', 0xc9682f, { rough: 0.26, mirror: 0.75 });
@@ -522,12 +522,12 @@ const pavlovsky: Theme = (c) => {
   for (const s of SIDES) {
     b.span(panelM, s * WALLX, -1.5, Z0, s * (WALLX + 0.1), 4.2, Z1);
     [0.55, 0.78, 3.2, 3.38, 3.56].forEach((y, i) => strip(i % 2 ? (s > 0 ? red : warm) : cool, s * (WALLX - 0.02), y, 0.05, 0.045));
-    along(3, (z) => b.box(blackMat(), s * (WALLX - 0.005), 1.3, z, 0.012, 5.4, 0.025), 41);
+    along(3, (z) => b.box(blackMat(), s * (WALLX - 0.005), 1.3, z, 0.03, 5.4, 0.03), 41);
     // Leaning columns with reflector chevrons.
     along(7, (z) => {
       const x = s * 3.6;
       b.shape(dark, [[-0.7, 0], [-0.05, 0], [0.85, 5.3], [0.2, 5.3]], 0.36, x - 0.18, 0, z, { ry: Math.PI / 2, bevel: 0.02 });
-      for (const q of SIDES) b.shape(lamp(0xffb21f, 1.7), [[-0.37, 0.9], [-0.27, 0.9], [-0.07, 1.25], [-0.14, 1.6], [-0.24, 1.6], [-0.17, 1.25]], 0.01, x + q * 0.2, 0, z, { ry: Math.PI / 2 });
+      for (const q of SIDES) b.shape(lamp(0xffb21f, 1.7), [[-0.37, 0.9], [-0.27, 0.9], [-0.07, 1.25], [-0.14, 1.6], [-0.24, 1.6], [-0.17, 1.25]], 0.02, x + q * 0.2 - 0.01, 0, z, { ry: Math.PI / 2 });
       c.solid(x - 0.25, 0, z - 0.2, x + 0.25, 5, z + 0.75);
     });
   }

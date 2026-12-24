@@ -5,10 +5,10 @@ import { mirrorUniforms } from './materials';
 import { setAnisotropy } from './textures';
 
 export type Quality = 'low' | 'medium' | 'high';
-const Q: Record<Quality, { cap: number; msaa: number; ao: boolean; mirror: number; shadow: number }> = {
-  low: { cap: 0.75, msaa: 0, ao: false, mirror: 0, shadow: 1024 },
-  medium: { cap: 1, msaa: 2, ao: true, mirror: 0.35, shadow: 1536 },
-  high: { cap: 1.5, msaa: 4, ao: true, mirror: 0.5, shadow: 2048 },
+const Q: Record<Quality, { cap: number; msaa: number; ao: boolean; mirror: number; shadow: number; fxaa: boolean }> = {
+  low: { cap: 0.75, msaa: 0, ao: false, mirror: 0, shadow: 1024, fxaa: true },
+  medium: { cap: 1, msaa: 2, ao: true, mirror: 0.35, shadow: 1536, fxaa: true },
+  high: { cap: 1.5, msaa: 4, ao: true, mirror: 0.5, shadow: 2048, fxaa: true },
 };
 
 const VERT = `out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -16,11 +16,11 @@ const pass = (frag: string, uniforms: Record<string, THREE.IUniform>) =>
   new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: `precision highp float; in vec2 vUv; out vec4 o;\n${frag}`, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
 
 const AO = `
-uniform sampler2D tDepth; uniform mat4 pInv, pMat; uniform vec2 px; uniform float radius;
-vec3 vp(vec2 uv){ float d = texture(tDepth, uv).r; vec4 p = pInv * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+uniform sampler2D tDepth; uniform mat4 pInv, pMat; uniform vec2 px; uniform float radius, rev;
+vec3 vp(vec2 uv){ float d = texture(tDepth, uv).r; vec4 p = pInv * vec4(uv * 2.0 - 1.0, rev > 0.5 ? d : d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 void main(){
   float d0 = texture(tDepth, vUv).r;
-  if (d0 >= 1.0) { o = vec4(1.0, 1000.0, 0.0, 1.0); return; }
+  if (rev > 0.5 ? d0 <= 0.0 : d0 >= 1.0) { o = vec4(1.0, 1000.0, 0.0, 1.0); return; }
   vec3 p = vp(vUv);
   vec3 px1 = vp(vUv + vec2(px.x, 0.0)) - p, px0 = p - vp(vUv - vec2(px.x, 0.0));
   vec3 py1 = vp(vUv + vec2(0.0, px.y)) - p, py0 = p - vp(vUv - vec2(0.0, px.y));
@@ -84,9 +84,27 @@ void main(){
   o = vec4((c + (n - 0.5) * 0.012) * fade, 1.0);
 }`;
 
+/** Edge smoothing on the finished picture: catches thin bright lines that multisampling leaves crawling. */
+const FXAA = `
+uniform sampler2D t; uniform vec2 px;
+float L(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+void main(){
+  vec3 m = texture(t, vUv).rgb;
+  float nw = L(texture(t, vUv + px * vec2(-1, -1)).rgb), ne = L(texture(t, vUv + px * vec2(1, -1)).rgb), sw = L(texture(t, vUv + px * vec2(-1, 1)).rgb), se = L(texture(t, vUv + px).rgb), c = L(m);
+  float lo = min(c, min(min(nw, ne), min(sw, se))), hi = max(c, max(max(nw, ne), max(sw, se)));
+  if (hi - lo < max(0.045, hi * 0.11)) { o = vec4(m, 1.0); return; }
+  vec2 d = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
+  float k = 1.0 / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.03125, 0.0078));
+  d = clamp(d * k, -8.0, 8.0) * px;
+  vec3 a = 0.5 * (texture(t, vUv + d * (1.0 / 3.0 - 0.5)).rgb + texture(t, vUv + d * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 b = a * 0.5 + 0.25 * (texture(t, vUv - d * 0.5).rgb + texture(t, vUv + d * 0.5).rgb);
+  float lb = L(b);
+  o = vec4(lb < lo || lb > hi ? a : b, 1.0);
+}`;
+
 export class Renderer {
   readonly gl: THREE.WebGLRenderer;
-  readonly camera = new THREE.PerspectiveCamera(72, 1, 0.06, 900);
+  readonly camera = new THREE.PerspectiveCamera(72, 1, 0.08, 1400);
   quality: Quality = 'medium';
   exposure = 1;
   bloom = 0.1;
@@ -105,15 +123,20 @@ export class Renderer {
   private dummy = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   private tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   private triCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private mAo = pass(AO, { tDepth: { value: null }, pInv: { value: new THREE.Matrix4() }, pMat: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, radius: { value: 0.75 } });
+  private mAo = pass(AO, { tDepth: { value: null }, pInv: { value: new THREE.Matrix4() }, pMat: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, radius: { value: 0.75 }, rev: { value: 0 } });
   private mBlur = pass(AOBLUR, { tAo: { value: null }, px: { value: new THREE.Vector2() } });
   private mDown = pass(DOWN, { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
   private mUp = pass(UP, { t: { value: null }, tb: { value: null }, px: { value: new THREE.Vector2() } });
   private mFinal = pass(FINAL, { tScene: { value: null }, tBloom: { value: null }, tAo: { value: null }, exposure: { value: 1 }, bloom: { value: 0.1 }, ao: { value: 1 }, fade: { value: 1 }, time: { value: 0 }, sat: { value: 1.06 } });
+  private mFxaa = pass(FXAA, { t: { value: null }, px: { value: new THREE.Vector2() } });
+  private ldr!: THREE.WebGLRenderTarget;
+  /** Floating-point depth with the far plane at zero: keeps thin overlays apart even at the end of a hall. */
+  private rev: boolean;
   private frames = 0; private slow = 0; private calm = 0; private hold = 3; private raised = false;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, reversedDepthBuffer: true });
+    this.rev = this.gl.capabilities.reversedDepthBuffer;
     this.gl.toneMapping = THREE.NoToneMapping;
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.gl.shadowMap.enabled = true;
@@ -140,11 +163,12 @@ export class Renderer {
     this.gl.setSize(w, h, false);
     this.camera.aspect = cw / ch;
     this.camera.updateProjectionMatrix();
-    for (const t of [this.scene, this.ao, this.aoB, this.mirror, ...this.downs, ...this.ups]) { t?.depthTexture?.dispose(); t?.dispose(); }
+    for (const t of [this.ldr, this.scene, this.ao, this.aoB, this.mirror, ...this.downs, ...this.ups]) { t?.depthTexture?.dispose(); t?.dispose(); }
     const rt = (a: number, b: number, o: THREE.RenderTargetOptions = {}) =>
       new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
-    const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+    const depth = new THREE.DepthTexture(w, h, this.rev ? THREE.FloatType : THREE.UnsignedIntType);
     this.scene = rt(w, h, { samples: q.msaa, depthBuffer: true, depthTexture: depth });
+    this.ldr = rt(w, h, { type: THREE.UnsignedByteType });
     this.ao = rt(w / 2, h / 2, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.aoB = rt(w / 2, h / 2);
     this.downs = []; this.ups = [];
@@ -165,15 +189,23 @@ export class Renderer {
     r.up.set(e[4], -e[5], e[6]);
     r.lookAt(r.position.x - e[8], r.position.y + e[9], r.position.z - e[10]);
     r.near = c.near; r.far = 220; r.updateMatrixWorld();
+    if (r.reversedDepth !== this.rev) (r as unknown as { _reversedDepth: boolean })._reversedDepth = this.rev;
     r.projectionMatrix.copy(c.projectionMatrix);
     mirrorUniforms.uMirrorMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
       .multiply(r.projectionMatrix).multiply(r.matrixWorldInverse);
     // Oblique near plane: clips everything below the floor.
     const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y - 0.005).applyMatrix4(r.matrixWorldInverse);
     const cp = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), p = r.projectionMatrix.elements;
-    const q = new THREE.Vector4((Math.sign(cp.x) + p[8]) / p[0], (Math.sign(cp.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]);
-    cp.multiplyScalar(2 / cp.dot(q));
-    p[2] = cp.x; p[6] = cp.y; p[10] = cp.z + 1; p[14] = cp.w;
+    if (this.rev) {
+      // Depth runs from 1 at the near plane to 0: row z = row w - k * plane, with k keeping the far corner at zero.
+      const q = new THREE.Vector4(Math.sign(cp.x), Math.sign(cp.y), 0, 1).applyMatrix4(r.projectionMatrixInverse.copy(r.projectionMatrix).invert());
+      cp.multiplyScalar(-q.z / cp.dot(q));
+      p[2] = -cp.x; p[6] = -cp.y; p[10] = -1 - cp.z; p[14] = -cp.w;
+    } else {
+      const q = new THREE.Vector4((Math.sign(cp.x) + p[8]) / p[0], (Math.sign(cp.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]);
+      cp.multiplyScalar(2 / cp.dot(q));
+      p[2] = cp.x; p[6] = cp.y; p[10] = cp.z + 1; p[14] = cp.w;
+    }
     r.projectionMatrixInverse.copy(r.projectionMatrix).invert();
     r.layers.set(0);
     mirrorUniforms.uMirrorTex.value = this.dummy;
@@ -203,7 +235,7 @@ export class Renderer {
 
     if (q.ao) {
       const u = this.mAo.uniforms;
-      u.tDepth.value = this.scene.depthTexture; u.pInv.value.copy(cam.projectionMatrixInverse); u.pMat.value.copy(cam.projectionMatrix);
+      u.rev.value = this.rev ? 1 : 0; u.tDepth.value = this.scene.depthTexture; u.pInv.value.copy(cam.projectionMatrixInverse); u.pMat.value.copy(cam.projectionMatrix);
       u.px.value.set(1 / this.ao.width, 1 / this.ao.height);
       this.run(this.mAo, this.ao);
       this.mBlur.uniforms.tAo.value = this.ao.texture;
@@ -227,7 +259,10 @@ export class Renderer {
     f.tScene.value = this.scene.texture; f.tBloom.value = src; f.tAo.value = this.aoB.texture;
     f.exposure.value = this.exposure; f.bloom.value = this.bloom; f.ao.value = q.ao ? this.aoAmount : 0;
     f.fade.value = this.fade; f.time.value = time;
-    this.run(this.mFinal, null);
+    if (!q.fxaa) { this.run(this.mFinal, null); return; }
+    this.run(this.mFinal, this.ldr);
+    this.mFxaa.uniforms.t.value = this.ldr.texture; this.mFxaa.uniforms.px.value.set(1 / this.w, 1 / this.h);
+    this.run(this.mFxaa, null);
   }
 
   /** Keeps the frame rate: lowers resolution when many frames run long and carefully raises it back. */
