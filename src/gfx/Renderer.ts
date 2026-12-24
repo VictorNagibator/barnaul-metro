@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { mirrorUniforms } from './materials';
 import { setAnisotropy } from './textures';
-import { clamp } from '../core/math';
 
 export type Quality = 'low' | 'medium' | 'high';
 const Q: Record<Quality, { cap: number; msaa: number; ao: boolean; mirror: number; shadow: number }> = {
@@ -111,7 +110,7 @@ export class Renderer {
   private mDown = pass(DOWN, { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
   private mUp = pass(UP, { t: { value: null }, tb: { value: null }, px: { value: new THREE.Vector2() } });
   private mFinal = pass(FINAL, { tScene: { value: null }, tBloom: { value: null }, tAo: { value: null }, exposure: { value: 1 }, bloom: { value: 0.1 }, ao: { value: 1 }, fade: { value: 1 }, time: { value: 0 }, sat: { value: 1.06 } });
-  private acc = 0; private frames = 0;
+  private frames = 0; private slow = 0; private calm = 0; private hold = 3; private raised = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -231,15 +230,16 @@ export class Renderer {
     this.run(this.mFinal, null);
   }
 
-  /** Keeps the frame rate: lowers resolution when frames run long, restores it when there is headroom. */
+  /** Keeps the frame rate: lowers resolution when many frames run long and carefully raises it back. */
   adapt(dt: number) {
-    if (!this.adaptive || dt > 0.25) return;
-    this.acc += dt; this.frames++;
+    if (!this.adaptive || dt > 0.12) return;
+    this.frames++; if (dt > 0.0225) this.slow++;
     if (this.frames < 75) return;
-    const ms = (this.acc / this.frames) * 1000;
-    this.acc = 0; this.frames = 0;
-    const s = ms > 24 ? this.scale - 0.12 : ms < 13.5 ? this.scale + 0.06 : this.scale;
-    const ns = clamp(s, 0.5, 1);
-    if (Math.abs(ns - this.scale) > 0.01) { this.scale = ns; this.resize(); }
+    const share = this.slow / this.frames; this.frames = this.slow = 0; this.calm++;
+    if (share > 0.4 && this.scale > 0.5) {
+      // A raise that failed at once doubles the pause before the next try.
+      this.hold = this.calm <= 2 && this.raised ? Math.min(48, this.hold * 2) : this.hold; this.raised = false; this.calm = 0;
+      this.scale = Math.max(0.5, this.scale - 0.12); this.resize();
+    } else if (share < 0.08 && this.scale < 1 && this.calm >= this.hold) { this.raised = true; this.calm = 0; this.scale = Math.min(1, this.scale + 0.08); this.resize(); }
   }
 }

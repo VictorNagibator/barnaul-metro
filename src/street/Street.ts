@@ -59,7 +59,7 @@ const PALETTE: Record<FacadeStyle, string[]> = {
 };
 interface Preset { rig: Omit<Rig, 'rects' | 'points'>; sky: Parameters<Sky['set']>[0]; windows: number; lamps: number; snow: number; smoke: number }
 export const PRESETS: Record<DayTime, Preset> = {
-  day: { rig: { sky: 0xc9dcf2, ground: 0xd4dce6, hemi: 1.25, sun: 2.5, sunColor: 0xfff0d8, sunDir: [0.62, 0.48, 0.42], fog: 0xcad8e6, fogD: 0.0052, env: 0.5, exposure: 0.74, bloom: 0.05, ao: 1 }, sky: { top: 0x3f7cc0, mid: 0x86b3dd, horizon: 0xd3e2ee, glow: 0xfff0d0, stars: 0, cloud: 0xf4f8fb }, windows: 0.1, lamps: 0, snow: 0xffffff, smoke: 0xe9eef2 },
+  day: { rig: { sky: 0xc9dcf2, ground: 0xd4dce6, hemi: 1.25, sun: 2.5, sunColor: 0xfff0d8, sunDir: [0.62, 0.48, 0.42], fog: 0xcad8e6, fogD: 0.0052, env: 0.5, exposure: 0.86, bloom: 0.05, ao: 1 }, sky: { top: 0x3f7cc0, mid: 0x86b3dd, horizon: 0xd3e2ee, glow: 0xfff0d0, stars: 0, cloud: 0xf4f8fb }, windows: 0.1, lamps: 0, snow: 0xffffff, smoke: 0xe9eef2 },
   dusk: { rig: { sky: 0x7f97cf, ground: 0x9a93ac, hemi: 0.78, sun: 0.85, sunColor: 0xff9a62, sunDir: [0.78, 0.17, 0.6], fog: 0x7c86ab, fogD: 0.0072, env: 0.32, exposure: 1.12, bloom: 0.13, ao: 1 }, sky: { top: 0x16264f, mid: 0x4b5f9a, horizon: 0xd99a80, glow: 0xff8a4a, stars: 0.35, cloud: 0x6d6c94 }, windows: 1.15, lamps: 1, snow: 0xd3dcf2, smoke: 0xb3a8bd },
   night: { rig: { sky: 0x33456f, ground: 0x4c5270, hemi: 0.62, sun: 0.22, sunColor: 0x9db8ff, sunDir: [-0.4, 0.6, 0.45], fog: 0x1b2440, fogD: 0.0085, env: 0.2, exposure: 1.3, bloom: 0.16, ao: 1 }, sky: { top: 0x050914, mid: 0x0d1730, horizon: 0x2c3658, glow: 0x24304e, stars: 1.2, cloud: 0x1a2340 }, windows: 1.2, lamps: 1.15, snow: 0xaebbe0, smoke: 0x59607e },
 };

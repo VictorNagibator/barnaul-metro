@@ -57,10 +57,10 @@ export function lamp(color: THREE.ColorRepresentation, k = 3): THREE.MeshBasicMa
 
 export const glass = (color: THREE.ColorRepresentation = 0xbfd4dc, opacity = 0.18, rough = 0.05) =>
   M(null, color, { rough, metal: 0, opacity, env: 1.6 });
-export const steel = () => M('metal', 0xc3c8cc, { rough: 0.42, metal: 0.95 });
-export const darkSteel = () => M('metal', 0x43484d, { rough: 0.5, metal: 0.9 });
-export const bronze = () => M('metal', 0xb07a3c, { rough: 0.4, metal: 0.95 });
-export const gold = () => M('metal', 0xd9a441, { rough: 0.32, metal: 1 });
+export const steel = () => M('metal', 0xc3c8cc, { rough: 0.42, metal: 0.95, bump: 0.25 });
+export const darkSteel = () => M('metal', 0x43484d, { rough: 0.5, metal: 0.9, bump: 0.25 });
+export const bronze = () => M('metal', 0xb07a3c, { rough: 0.4, metal: 0.95, bump: 0.25 });
+export const gold = () => M('metal', 0xd9a441, { rough: 0.32, metal: 1, bump: 0.25 });
 export const blackMat = () => M(null, 0x0b0c0e, { rough: 0.8 });
 export const rubber = () => M(null, 0x141517, { rough: 0.62 });
 
