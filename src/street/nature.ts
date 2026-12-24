@@ -1,0 +1,130 @@
+/** Trees, snowfall, smoke, sky. */
+import * as THREE from 'three';
+import { Builder, type P2 } from '../gfx/Builder';
+import { M } from '../gfx/materials';
+import { glowTexture } from '../gfx/textures';
+import { rng, type Rng } from '../core/math';
+
+/** Bare winter tree grown by recursive branching; snow comes from the material. */
+function bareTree(seed: number, h: number): THREE.Mesh[] {
+  const b = new Builder(), g = new THREE.Group(), r = rng(seed), bark = M('wood', 0x4d443d, { rough: 0.95, snow: 0.9 });
+  const grow = (p: THREE.Vector3, d: THREE.Vector3, len: number, rad: number, lvl: number) => {
+    const q = p.clone().addScaledVector(d, len);
+    b.tube(bark, [p.x, p.y, p.z], [q.x, q.y, q.z], rad, lvl < 2 ? 7 : lvl < 4 ? 4 : 3);
+    if (lvl >= 5) return;
+    const n = lvl === 0 ? 4 : lvl < 3 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + r() * 1.6, tilt = 0.32 + r() * 0.42 + lvl * 0.05;
+      const side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), nd = d.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, Math.sin(tilt)); nd.y += 0.1; nd.normalize();
+      grow(p.clone().addScaledVector(d, len * (i === 0 ? 1 : 0.72 + r() * 0.28)), nd, len * (0.62 + r() * 0.16), rad * 0.6, lvl + 1);
+    }
+  };
+  grow(new THREE.Vector3(0, -0.1, 0), new THREE.Vector3((r() - 0.5) * 0.08, 1, (r() - 0.5) * 0.08).normalize(), h * 0.3, h * 0.022, 0);
+  return b.build(g);
+}
+/** Spruce: overlapping skirts with a ragged edge. */
+function spruce(seed: number, h: number): THREE.Mesh[] {
+  const b = new Builder(), g = new THREE.Group(), r = rng(seed), needle = M('snow', 0x1f3b2a, { rough: 0.95, snow: 0.85, double: true });
+  b.cyl(M('wood', 0x4d3a2b, { rough: 0.95 }), 0, h * 0.06, 0, h * 0.02, h * 0.018, h * 0.14, 7);
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const t = i / n, y = h * (0.1 + t * 0.82), R = h * 0.21 * (1 - t) + 0.12, H = h * 0.17 * (1 - t * 0.45), seg = 18, geo = new THREE.ConeGeometry(R, H, seg, 2, true), p = geo.attributes.position;
+    for (let k = 0; k < p.count; k++) if (p.getY(k) < -H * 0.4) { const s = (k % 2 ? 1.12 : 0.74) + r() * 0.16; p.setX(k, p.getX(k) * s); p.setZ(k, p.getZ(k) * s); p.setY(k, p.getY(k) - (k % 2 ? R * 0.14 : 0)); }
+    geo.computeVertexNormals(); b.geo(needle, geo, new THREE.Matrix4().makeRotationY(r() * 6).setPosition(0, y + H * 0.3, 0)); geo.dispose();
+  }
+  return b.build(g);
+}
+/** Pine: tall bare trunk and a cloud-like crown, as in the ribbon forest. */
+function pine(seed: number, h: number): THREE.Mesh[] {
+  const b = new Builder(), g = new THREE.Group(), r = rng(seed), bark = M('wood', 0xa0623a, { rough: 0.95 }), needle = M('snow', 0x2a4a34, { rough: 0.95, snow: 0.8 });
+  b.lathe(bark, 0, 0, 0, [[h * 0.02, -0.1], [h * 0.016, h * 0.1], [h * 0.011, h * 0.7], [h * 0.004, h * 0.96]], 8);
+  for (let i = 0; i < 13; i++) {
+    const t = i / 13, a = i * 2.4 + r(), y = h * (0.62 + t * 0.38), d = h * 0.1 * (1 - t * 0.75) * (0.7 + r() * 0.7), x = Math.cos(a) * d, z = Math.sin(a) * d, s = h * 0.062 * (1.15 - t * 0.5);
+    b.tube(bark, [0, y - h * 0.03, 0], [x, y, z], h * 0.0028, 4);
+    const geo = new THREE.IcosahedronGeometry(1, 1), p = geo.attributes.position; for (let k = 0; k < p.count; k++) { const q = 0.8 + 0.35 * Math.abs(Math.sin(p.getX(k) * 5 + i) * Math.cos(p.getZ(k) * 4 + i)); p.setXYZ(k, p.getX(k) * q, p.getY(k) * q, p.getZ(k) * q); }
+    geo.computeVertexNormals(); b.geo(needle, geo, new THREE.Matrix4().makeScale(s * 1.5, s * 0.62, s * 1.4).setPosition(x, y, z)); geo.dispose();
+  }
+  return b.build(g);
+}
+
+export type TreeKind = 'bare' | 'spruce' | 'pine';
+const library = new Map<string, THREE.Mesh[]>();
+const model = (k: TreeKind, v: number) => {
+  const key = k + v; let m = library.get(key);
+  if (!m) library.set(key, (m = k === 'bare' ? bareTree(v * 71 + 5, 8) : k === 'spruce' ? spruce(v * 13 + 3, 8) : pine(v * 29 + 1, 17)));
+  return m;
+};
+export function plantTrees(group: THREE.Object3D, spots: { x: number; z: number; kind: TreeKind; s: number; y: number }[], r: Rng) {
+  const by = new Map<string, typeof spots>();
+  for (const t of spots) { const k = `${t.kind}${Math.floor(r() * 3)}`; by.set(k, [...(by.get(k) ?? []), t]); }
+  for (const [k, list] of by) for (const m of model(list[0].kind, +k.at(-1)!)) {
+    const im = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, list.length), mx = new THREE.Matrix4();
+    list.forEach((t, i) => im.setMatrixAt(i, mx.makeRotationY(t.x * 3.7 + t.z).scale(new THREE.Vector3(t.s, t.s * (0.92 + ((t.x * 7) % 1) * 0.08), t.s)).setPosition(t.x, t.y, t.z)));
+    im.castShadow = true; im.receiveShadow = false; im.userData.shared = true; im.matrixAutoUpdate = false; group.add(im);
+  }
+}
+
+/** Snowflakes in a box that wraps around the camera. */
+export class Snowfall {
+  readonly points: THREE.Points;
+  private m: THREE.ShaderMaterial;
+  constructor(n = 5200) {
+    const p = new Float32Array(n * 3), r = rng(77); for (let i = 0; i < p.length; i++) p[i] = r();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    this.m = new THREE.ShaderMaterial({
+      uniforms: { t: { value: 0 }, cam: { value: new THREE.Vector3() }, col: { value: new THREE.Color(1, 1, 1) }, floorY: { value: 16 } }, transparent: true, depthWrite: false,
+      vertexShader: `uniform float t; uniform vec3 cam; uniform float floorY; varying float a;
+void main(){ vec3 b = vec3(44.0, 22.0, 44.0); vec3 q = position * b; float s = 0.7 + position.x * 0.9;
+q.y -= t * s; q.x += sin(t * 0.6 + position.z * 30.0) * 0.6 + t * 0.35; q.z += cos(t * 0.5 + position.x * 30.0) * 0.6;
+vec3 w = cam + mod(q - cam, b) - b * 0.5; a = smoothstep(floorY, floorY + 0.3, w.y); vec4 v = viewMatrix * vec4(w, 1.0); float d = -v.z; a *= smoothstep(0.3, 1.2, d) * smoothstep(23.0, 14.0, length(w - cam));
+gl_PointSize = clamp((11.0 + position.y * 12.0) / d * 1.6, 1.4, 16.0); gl_Position = projectionMatrix * v; }`,
+      fragmentShader: 'uniform vec3 col; varying float a; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(col, smoothstep(0.5, 0.1, d) * a * 0.75); }',
+    });
+    this.points = new THREE.Points(g, this.m); this.points.frustumCulled = false; this.points.renderOrder = 8;
+  }
+  update(t: number, cam: THREE.Vector3, color: THREE.Color) { this.m.uniforms.t.value = t; this.m.uniforms.cam.value.copy(cam); this.m.uniforms.col.value.copy(color); }
+}
+
+/** Slow smoke column: chimneys and the ship's funnel. */
+export function smoke(x: number, y: number, z: number, size: number, height: number, uniforms: { t: { value: number }; col: { value: THREE.Color } }): THREE.Points {
+  const n = 26, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) p.set([i / n, (i * 0.618) % 1, (i * 0.37) % 1], i * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, o: { value: new THREE.Vector3(x, y, z) }, s: { value: size }, h: { value: height }, map: { value: glowTexture() } }, transparent: true, depthWrite: false,
+    vertexShader: `uniform float t, s, h; uniform vec3 o; varying float a; void main(){ float k = fract(position.x + t * 0.035); vec3 w = o + vec3(k * k * h * 0.7 + sin(k * 9.0 + position.y * 6.0) * s * 0.25 * k, k * h, (position.z - 0.5) * s * k); a = smoothstep(0.0, 0.08, k) * (1.0 - k); vec4 v = viewMatrix * vec4(w, 1.0); gl_PointSize = min(420.0, s * (0.6 + k * 2.8) * 620.0 / -v.z); gl_Position = projectionMatrix * v; }`,
+    fragmentShader: 'uniform sampler2D map; uniform vec3 col; varying float a; void main(){ gl_FragColor = vec4(col, texture2D(map, gl_PointCoord).r * a * 0.42); }',
+  });
+  const q = new THREE.Points(g, m); q.frustumCulled = false; q.renderOrder = 6;
+  return q;
+}
+
+export interface SkyColors { top: number; mid: number; horizon: number; glow: number; stars: number; cloud: number }
+export class Sky {
+  readonly mesh: THREE.Mesh;
+  readonly m: THREE.ShaderMaterial;
+  constructor() {
+    this.m = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, stars: { value: 0 }, cloud: { value: new THREE.Color() }, t: { value: 0 } },
+      vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
+      fragmentShader: `uniform vec3 top, mid, hor, glow, sun, cloud; uniform float stars, t; varying vec3 d;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main(){ vec3 v = normalize(d); float y = max(v.y, 0.0);
+vec3 c = mix(hor, mid, smoothstep(0.0, 0.22, y)); c = mix(c, top, smoothstep(0.15, 0.75, y));
+float s = max(dot(v, normalize(sun)), 0.0); c += glow * (pow(s, 5.0) * 0.55 + pow(s, 60.0) * 0.7) * (1.0 - smoothstep(0.0, 0.7, y) * 0.6);
+vec2 q = v.xz / (y + 0.16) * 1.3 + t * 0.004; float f = n(q) * 0.5 + n(q * 2.1) * 0.25 + n(q * 4.3) * 0.125 + n(q * 8.7) * 0.0625;
+float cl = smoothstep(0.42, 0.72, f) * smoothstep(0.02, 0.2, y); c = mix(c, cloud + glow * pow(s, 3.0) * 0.4, cl * 0.75);
+vec2 g = v.xz / (1.0 + v.y) * 160.0; float st = step(0.9965, h(floor(g))) * smoothstep(0.45, 0.0, length(fract(g) - 0.5)); c += st * stars * (1.0 - cl) * smoothstep(0.05, 0.3, y) * (0.6 + 0.4 * sin(t * 2.0 + h(floor(g)) * 90.0));
+gl_FragColor = vec4(c, 1.0); }`,
+    });
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 20), this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -10;
+  }
+  set(c: SkyColors, sun: [number, number, number]) { const u = this.m.uniforms; u.top.value.setHex(c.top); u.mid.value.setHex(c.mid); u.hor.value.setHex(c.horizon); u.glow.value.setHex(c.glow); u.cloud.value.setHex(c.cloud); u.stars.value = c.stars; u.sun.value.set(...sun); }
+}
+/** Lumpy snow ridge along Z. */
+export function snowRidge(b: Builder, mat: THREE.Material, x: number, z0: number, z1: number, w: number, h: number, y: number, r: Rng) {
+  const step = 1.1, prof = (k: number): P2[] => { const q = Array.from({ length: 7 }, (_, i): P2 => { const t = i / 6; return [x - w / 2 + w * t, y - 0.03 + Math.sin(t * Math.PI) * h * k * (0.85 + r() * 0.3)]; }); return q; };
+  let a = prof(0.05);
+  for (let z = z0; z < z1 - 0.01; z += step) { const e = z + step >= z1, c = prof(e ? 0.05 : 0.55 + r() * 0.6); b.sweep(mat, a, z, Math.min(z1, z + step), { flip: true, smooth: true, pts1: c }); a = c; }
+}
