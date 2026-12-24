@@ -125,7 +125,7 @@ export class Game implements Host {
   /** Build the next station piece by piece while the train is moving. */
   private prepare(id: StationId): Promise<Station> {
     if (this.nextUp?.id === id) return this.nextUp.ready;
-    const old = this.nextUp; if (old) void old.ready.then((s) => { if (s !== this.station) s.dispose(); });
+    this.dropNext();
     const slot = { id, got: null as Station | null, ready: null as unknown as Promise<Station> };
     slot.ready = this.build(id, () => wait(this.hot > 0 ? 20 : 260)).then(async (s) => {
       // Upload textures one by one ahead of time.
@@ -137,6 +137,9 @@ export class Game implements Host {
     this.nextUp = slot;
     return slot.ready;
   }
+
+  /** Forget a station that was being prepared but will not be needed. */
+  private dropNext() { const old = this.nextUp; this.nextUp = null; if (old) void old.ready.then((s) => { if (s !== this.station) s.dispose(); }); }
 
   // ---------- Host
   here() { return this.station?.info.id ?? null; }
@@ -153,22 +156,28 @@ export class Game implements Host {
   begin(id: StationId) { this.audio.start(); this.audio.click(); void this.travel(id, 'street'); }
   async travel(id: StationId, place: 'street' | 'platform') {
     if (this.busy) return; this.busy = true;
-    this.unseat(); this.riding = null; this.paid = false; this.nextUp = null; this.voice.stop();
+    this.unseat(); this.riding = null; this.paid = false; this.dropNext(); this.voice.stop();
     if (id !== this.station?.info.id) {
       this.playing = false; this.ui.progress(0.1, `Едем на станцию «${STATIONS[id].name}»`); await wait(60);
       await this.open(id, (k) => this.ui.progress(0.1 + k * 0.7, `Едем на станцию «${STATIONS[id].name}»`));
       await this.compile((k) => this.ui.progress(0.8 + k * 0.2, 'Настраиваем свет'));
       this.ui.loaded();
     }
-    if (place === 'street') this.player.place(17.8, GROUND, -56, Math.PI * 0.97 - Math.PI); else this.player.place(0.6, 0, -34, Math.PI);
+    if (place === 'street') this.player.place(17.8, GROUND, -56, Math.PI * 0.97 - Math.PI); else { const [x, z] = this.freeSpot(); this.player.place(x, 0, z, Math.PI); }
     if (place === 'street') this.lookAtLandmark();
     this.ui.hideMenu(); this.playing = true; this.busy = false; this.lastPlate = '';
     this.ui.close(); this.resume();
   }
+  /** A place on the platform with a clear view along the hall. */
+  private freeSpot(): [number, number] {
+    const w = this.station!.world;
+    for (const len of [9, 6, 3]) for (let z = -38; z < -18; z += 1.5) for (const x of [0, 1.6, -1.6, 3, -3]) if (!w.boxes.some((b) => b.y0 < 1.7 && b.y1 > 0.3 && b.x0 < x + 0.8 && b.x1 > x - 0.8 && b.z0 < z + len && b.z1 > z - 0.6)) return [x, z];
+    return [0.6, -34];
+  }
   /** Start by the avenue, looking at the entrance with the landmark behind it. */
   private lookAtLandmark() { const p = this.player; p.yaw = Math.atan2(-(30 - p.x), -(-86 - p.z)); p.pitch = 0.06; }
   resume() { if (this.playing) this.lock(); }
-  toMenu() { this.playing = false; this.unseat(); if (this.riding) { const id = this.station!.info.id; this.riding = null; void this.open(id); } this.nextUp = null; this.unlock(); this.voice.stop(); this.ui.showMenu(this.station!.info.id); }
+  toMenu() { this.playing = false; this.unseat(); if (this.riding) { const id = this.station!.info.id; this.riding = null; void this.open(id); } this.dropNext(); this.unlock(); this.voice.stop(); this.ui.showMenu(this.station!.info.id); }
 
   // ---------- input
   private lock() {
@@ -324,7 +333,7 @@ export class Game implements Host {
     const plate = `${info.id}${this.zone === 'hall' ? hall.line : this.zone}`;
     if (this.zone !== 'vest' && this.zone !== 'transfer' && this.zone !== 'train' && plate !== this.lastPlate) { this.lastPlate = plate; ui.plate(info.name, this.zone === 'street' ? `Выход ${p.x > 0 ? 1 : 2}. ${info.exits[p.x > 0 ? 0 : 1]}` : hall.spec ? info.theme : ''); }
     const w = this.wallet, ticket = w.tickets > 0 || (w.card ?? 0) >= 40;
-    if (r) ui.setTask(moving ? 'Едем. Можно сесть или постоять у окна.' : nx ? 'Поезд отправится через несколько секунд.' : 'Поезд дальше не идёт: выйдите на платформу.', moving ? [['F', 'держать, чтобы ускорить']] : []);
+    if (r) ui.setTask(moving ? 'Едем. Можно сесть или постоять у окна.' : r.state === 'arriving' ? 'Подъезжаем к станции.' : nx ? 'Поезд отправится через несколько секунд.' : 'Поезд дальше не идёт: выйдите на платформу.', moving ? [['F', 'держать, чтобы ускорить']] : []);
     else if (this.zone === 'street') ui.setTask('Вход в метро под красным навесом со знаком «М».', [['M', 'карта метро'], ['T', 'время суток']]);
     else if (this.zone === 'vest') ui.setTask(p.z > GATE_Z ? 'Эскалатор вниз — к поездам, выход в город — правые турникеты.' : ticket ? 'Приложите билет к турникету слева от будки.' : 'Купите билет в автомате у стены или в кассе напротив.', [['M', 'карта метро']]);
     else ui.setTask(this.zone === 'transfer' ? 'Идите по указателям на другую линию.' : 'Время до поезда — на табло над платформой.', [['M', 'карта метро']]);
@@ -340,8 +349,8 @@ export class Game implements Host {
     const vest = !r && y > 12.4 ? true : !r && (hi === 0 && p.z < 20 || y > 8), hallsOn = !deep && (y < 10.7 || p.z > -73.6);
     st.street.group.visible = street; st.vest.visible = vest; st.transfer.visible = !deep && st.halls.length > 1 && y < 7 && p.z > -10 && (p.z > 40 || !r);
     st.halls.forEach((h, i) => { h.group.visible = hallsOn && y < 13 && (i === hi || (y > 0.8 && p.z > 44)); });
-    this.tunnels.group.visible = y < 9 && (!!r || p.z > -50); this.tunnels.follow(r ? p.z : clamp(p.z, -30, 30));
-    for (const t of this.dispatcher.tracks) t.train.group.visible = t.state !== 'away' && y < 10.7 && (this.riding === t || !deep && t.train.ox === hall.ox);
+    this.tunnels.group.visible = y < 9 && (!!r || p.z > -50); this.tunnels.follow(r ? p.z : clamp(p.z, -30, 30)); this.tunnels.dim(r && !st.halls.some((h) => h.group.visible && Math.abs(r.train.wz) < 70) ? 0.36 : 1);
+    for (const t of this.dispatcher.tracks) t.train.group.visible = t.train.present && y < 10.7 && (this.riding === t || !deep && t.train.ox === hall.ox);
     // Light
     let a: Rig, b: Rig, k = 0; const base = hallRig(hall.spec, hall.ox);
     if (r) { const [lx] = r.train.toLocal(p.x, p.z); a = b = trainRig(r.train.wx, r.train.oy, r.train.wz); if (r.train.door > 0.5 && lx > 0.85) { a = base; k = 1 - smooth(0.9, 1.3, lx) * 0.5; } }
@@ -358,7 +367,7 @@ export class Game implements Host {
     if (street) st.street.update(this.time, dt, cam.position, p.x, p.z);
     this.crowd.update(cam.position.y);
     // Sound
-    let near = r; if (!near) { let bd = 1e9; for (const t of this.dispatcher.tracks) if (t.train.group.visible || t.state === 'arriving') { const d = this.trackDist(t); if (d < bd) { bd = d; near = t; } } }
+    let near = r; if (!near) { let bd = 1e9; for (const t of this.dispatcher.tracks) if (t.train.present) { const d = this.trackDist(t); if (d < bd) { bd = d; near = t; } } }
     this.vis.d = near ? this.trackDist(near) : 999; this.vis.speed = near ? near.train.speed : 0;
     const outdoors = this.playing ? smooth(11.5, 15.5, y) : 0.6;
     this.audio.update(dt, this.time, { speed: this.vis.speed, dist: y > 8 ? 999 : this.vis.d, aboard: !!r, street: outdoors, hall: r ? 0.15 : 1 - outdoors, escalator: r ? 0 : clamp(1 - Math.max(0, Math.abs(p.z + 60) - 10) / 22, 0, 1) * (Math.abs(p.x) < 14 ? 1 : 0) * (1 - outdoors), car: outdoors > 0.05 ? st.street.traffic.nearest(p.x, p.z) : { d: 999, v: 0 } });
