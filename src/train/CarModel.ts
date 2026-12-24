@@ -45,7 +45,7 @@ export function buildCar(line: LineId, head: boolean, look: TrainLook): THREE.Gr
   const ribbon = M(null, 0x0d1013, { rough: 0.16, metal: 0.2, env: 1.5 });
   const under = M('metal', 0x26292c, { rough: 0.8, metal: 0.4 });
   const roof = M('metal', 0x8f969b, { rough: 0.6, metal: 0.4 });
-  const seat = M('fabric', line === 1 ? 0x8f2b2b : 0x27508f, { rough: 0.9, glow: 0.1 });
+  const seat = M('fabric', { 1: 0x8f2b2b, 2: 0x27508f, 3: 0x7c5a2a }[line], { rough: 0.9, glow: 0.1 });
   const I = interior(), rub = rubber(), gl = M(null, 0xa9bcc4, { rough: 0.04, opacity: 0.16, env: 1.8, double: true });
 
   const side = (s: 1 | -1, mat: THREE.Material, pts: P2[], z0: number, z1: number, inner = false) => {

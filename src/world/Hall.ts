@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Builder, archPts, type P2 } from '../gfx/Builder';
 import { M, lamp, steel, darkSteel, blackMat } from '../gfx/materials';
 import { drawBoard, hangingSign, mapPoster, nameLetters, panel, poster, redraw, routeStrip, textSign } from '../gfx/signs';
-import { STATIONS, nextStation, terminus, type Dir, type LineId, type StationId } from '../data/network';
+import { STATIONS, headsign, nextStation, type Dir, type LineId, type StationId } from '../data/network';
 import type { World } from '../core/Physics';
 import { hashStr, rng } from '../core/math';
 import { BED_Y, EDGE, HALF, RAIL_Y, SIDES, TUNNEL_R, TUNNEL_Y, WALLX, along, infoPost, type HallCtx, type HallSpec } from './parts';
@@ -70,7 +70,7 @@ export function buildHall(st: StationId, line: LineId, ox: number, open: { south
     f(M('tactile', 0xf0c22c, { rough: 0.7 }), 5.42, 5.72);
     f(M('stone', 0xd8dbdc, { rough: 0.55 }), 5.72, EDGE);
     const lip = s * EDGE;
-    b.span(M('stone', 0xc3c7c9, { rough: 0.6 }), lip - s * 0.3, -0.22, -HALF, lip, -0.001, HALF);
+    b.span(M('stone', 0xc3c7c9, { rough: 0.6 }), lip - s * 0.3, -0.22, -HALF, lip, -0.02, HALF);
     b.span(M('concrete', 0x4a4d4f, { rough: 0.95 }), lip - s * 0.4, BED_Y, -HALF, lip - s * 0.3, -0.2, HALF);
     trackBed(b, s * 7.5, -HALF, HALF, s);
     ctx.solid(s * 9.7, -2, -HALF, s * 10.2, 5, HALF);
@@ -114,8 +114,8 @@ export function buildHall(st: StationId, line: LineId, ox: number, open: { south
     const dir: Dir = s < 0 ? 1 : -1, ry = -s * Math.PI / 2, x = s * (WALLX - 0.17);
     for (const z of spec.nameZ ?? [-24, 0, 24]) ctx.add(nameLetters(info.name, spec.nameW ?? 7.6, 0.8, spec.letters, spec.lettersGlow ?? 0), x - s * (spec.nameOff ?? 0), spec.lettersY, z, ry);
     for (const z of spec.stripZ ?? [-12, 12]) {
-      ctx.add(routeStrip(line, st, dir), x, 1.42, z, ry);
-      b.box(steel(), s * (WALLX - 0.09), 1.42, z, 0.14, 0.8, 9.1, { bevel: 0.01 });
+      ctx.add(routeStrip(line, st, dir), x - s * (spec.stripOff ?? 0), 1.42, z, ry);
+      b.box(steel(), s * (WALLX - 0.09 - (spec.stripOff ?? 0)), 1.42, z, 0.14, 0.8, 9.1, { bevel: 0.01 });
     }
   }
 
@@ -147,7 +147,7 @@ export function buildHall(st: StationId, line: LineId, ox: number, open: { south
     }
   }
   const board: Hall['board'] = (dir, eta, clock) => {
-    const nx = nextStation(line, st, dir), title = nx ? STATIONS[terminus(line, dir)].name : 'Посадки нет';
+    const nx = nextStation(line, st, dir), title = nx ? STATIONS[headsign(line, st, dir)!].name : 'Посадки нет';
     for (const m of boards.get(dir)!) redraw(m, (g, W, H) => drawBoard(g, W, H, title, eta, clock));
   };
 

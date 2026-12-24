@@ -36,7 +36,7 @@ export interface HallSpec {
   end: THREE.Material; frame: THREE.Material;
   letters: string; lettersGlow?: number; lettersY: number;
   /** Where names and route strips go on the track wall, to keep clear of the decor. */
-  nameZ?: number[]; nameW?: number; nameOff?: number; stripZ?: number[];
+  nameZ?: number[]; nameW?: number; nameOff?: number; stripOff?: number; stripZ?: number[];
   /** Dark halls keep their ceilings dim. */
   dark?: boolean;
   /** Height at which direction signs hang. */
@@ -119,6 +119,16 @@ export function infoPost(c: HallCtx, x: number, z: number) {
 export function bin(c: HallCtx, x: number, z: number) {
   c.b.cyl(darkSteel(), x, 0.36, z, 0.17, 0.2, 0.72, 18); c.b.torus(steel(), x, 0.72, z, 0.19, 0.018, 24, { rx: Math.PI / 2 });
   c.solid(x - 0.18, 0, z - 0.18, x + 0.18, 0.7, z + 0.18);
+}
+
+/** Cloud of leaves: small two-sided rhombi scattered in an ellipsoid, denser at its surface. */
+export function foliage(b: Builder, mats: THREE.Material[], x: number, y: number, z: number, rx: number, ry: number, rz: number, n: number, size: number, r: Rng) {
+  for (let i = 0; i < n; i++) {
+    const a = r() * 6.283, u = r() * 2 - 1, k = Math.cbrt(0.25 + 0.75 * r()), w = Math.sqrt(1 - u * u), s = size * (0.6 + r() * 0.7);
+    const p = [x + Math.cos(a) * w * rx * k, y + u * ry * k, z + Math.sin(a) * w * rz * k], t = r() * 6.283, tilt = (r() - 0.5) * 1.6;
+    const ux = Math.cos(t) * s, uz = Math.sin(t) * s, vx = -Math.sin(t) * Math.cos(tilt) * s * 0.42, vy = Math.sin(tilt) * s * 0.42, vz = Math.cos(t) * Math.cos(tilt) * s * 0.42, d = (r() - 0.7) * s * 0.5;
+    b.quad(mats[Math.floor(r() * mats.length)], [p[0], p[1], p[2]], [p[0] + ux / 2 + vx, p[1] + vy + d * 0.4, p[2] + uz / 2 + vz], [p[0] + ux, p[1] + d, p[2] + uz], [p[0] + ux / 2 - vx, p[1] - vy + d * 0.4, p[2] + uz / 2 - vz], 'unit', 0.75 + 0.5 * (0.5 + u * 0.5));
+  }
 }
 
 export const rect = (x: number, y: number, z: number, w: number, l: number, color: number, k: number): RectSpec => ({ x, y, z, w, l, color, k });

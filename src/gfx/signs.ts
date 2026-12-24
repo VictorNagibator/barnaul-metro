@@ -1,7 +1,7 @@
 /** Signs, boards, maps and posters drawn on canvas. */
 import * as THREE from 'three';
 import { canvas, canvasTexture } from './textures';
-import { LINES, STATIONS, nextStation, terminus, type Dir, type LineId, type StationId } from '../data/network';
+import { LINES, RING, STATIONS, headsign, nextStation, type Dir, type LineId, type StationId } from '../data/network';
 import { rng } from '../core/math';
 
 export const TEXT = '"Onest Variable", system-ui, sans-serif';
@@ -59,7 +59,7 @@ function arrow(g: G, x: number, y: number, s: number, ang: number, color = '#fff
 }
 export function lineBadge(g: G, x: number, y: number, r: number, line: LineId) {
   g.fillStyle = LINES[line].color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-  g.fillStyle = '#fff'; g.font = `800 ${r * 1.25}px ${TEXT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = LINES[line].ink; g.font = `800 ${r * 1.25}px ${TEXT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(String(line), x, y + r * 0.08);
 }
 
@@ -77,12 +77,15 @@ export const routeStrip = (line: LineId, st: StationId, dir: Dir, w = 9, h = 0.7
   panel(w, h, 150, (g, W, H) => {
     g.fillStyle = '#f4f6f7'; g.fillRect(0, 0, W, H);
     g.fillStyle = LINES[line].color; g.fillRect(0, 0, H * 0.2, H);
-    const order = dir > 0 ? LINES[line].stations : [...LINES[line].stations].reverse();
+    const all = LINES[line].stations, ring = LINES[line].ring;
+    let order = dir > 0 ? all : [...all].reverse();
+    // On the ring the strip starts here and shows one full lap.
+    if (ring) { const i = order.indexOf(st); order = [...order.slice(i), ...order.slice(0, i)]; }
     // Trains always leave towards the viewer's left, so the strip runs right to left.
     const cur = order.indexOf(st), x0 = W - H * 0.9, step = -(W - H * 1.8) / (order.length - 1), y = H * 0.36;
     g.lineWidth = H * 0.11; g.lineCap = 'round';
     g.strokeStyle = '#c2c9ce'; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + step * cur, y); g.stroke();
-    g.strokeStyle = LINES[line].color; g.beginPath(); g.moveTo(x0 + step * cur, y); g.lineTo(x0 + step * (order.length - 1), y); g.stroke();
+    g.strokeStyle = LINES[line].color; g.beginPath(); g.moveTo(x0 + step * cur, y); g.lineTo(ring ? 0 : x0 + step * (order.length - 1), y); g.stroke();
     order.forEach((id, i) => {
       const x = x0 + step * i, past = i < cur, here = i === cur;
       g.fillStyle = past ? '#c2c9ce' : LINES[line].color; g.beginPath(); g.arc(x, y, here ? H * 0.19 : H * 0.12, 0, 7); g.fill();
@@ -110,8 +113,8 @@ export const hangingSign = (line: LineId, st: StationId, facing: 1 | -1, exitAhe
       g.textAlign = isLeft ? 'left' : 'right'; g.textBaseline = 'middle';
       const tx = isLeft ? H * 0.95 : W - H * 0.95;
       g.fillStyle = '#9fb0bd'; g.font = `500 ${H * 0.2}px ${TEXT}`;
-      g.fillText(nx ? `Путь ${track}, поезда до станции` : `Путь ${track}`, tx, H * 0.27);
-      g.fillStyle = '#fff'; const t = nx ? STATIONS[terminus(line, d)].name : 'Посадки нет';
+      g.fillText(!nx ? `Путь ${track}` : LINES[line].ring ? `Путь ${track}, по кольцу в сторону` : `Путь ${track}, поезда до станции`, tx, H * 0.27);
+      g.fillStyle = '#fff'; const t = nx ? STATIONS[headsign(line, st, d)!].name : 'Посадки нет';
       const s = fit(g, t, W * 0.275, H * 0.34, TEXT, 700); g.font = `700 ${s}px ${TEXT}`; g.fillText(t, tx, H * 0.64);
     };
     side(left, true); side(right, false);
@@ -141,31 +144,39 @@ export const textSign = (w: number, h: number, text: string, o: { bg?: string; f
     if (o.sub) { g.globalAlpha = 0.72; const s2 = fit(g, o.sub, mw, H * 0.22, TEXT, 500); g.font = `500 ${s2}px ${TEXT}`; g.fillText(o.sub, tx, H * 0.74); g.globalAlpha = 1; }
   }, { glow: o.glow ?? 1.1 });
 
+/** Line shapes on the diagram, in its own units. The ring is drawn separately as a circle. */
+export const SCHEMA_PATHS: [LineId, [number, number][]][] = [
+  [1, LINES[1].stations.map((i) => STATIONS[i].schema)],
+  [2, [STATIONS.sovetov.schema, [530, 450], [200, 450], STATIONS.vlasikha.schema]],
+];
+export const RIVER: [number, number][] = [[1110, 820], [1110, 350], [930, 170], [930, 40]];
+/** Label lines of a station on the diagram: text, offset from the dot, alignment. */
+export function schemaLabel(id: StationId): { t: string; dx: number; dy: number; a: 'left' | 'right' | 'center' }[] {
+  const { name, label } = STATIONS[id], w = name.split(' ');
+  if (label === 'r') return [{ t: name, dx: 30, dy: 0, a: 'left' }];
+  if (label === 'l') return [{ t: name, dx: -28, dy: 0, a: 'right' }];
+  if (label === 't') return [{ t: name, dx: 0, dy: -35, a: 'center' }];
+  if (label === 'rr') return w.map((t, i) => ({ t, dx: 32, dy: i * 27 - 12, a: 'left' }));
+  if (label === 'bl') return w.map((t, i) => ({ t, dx: -20, dy: 38 + i * 27, a: 'right' }));
+  return w.map((t, i) => ({ t, dx: 0, dy: 40 + i * 27, a: 'center' }));
+}
+
 /** Network diagram, shared by wall posters. */
 export function drawSchema(g: G, W: number, H: number, here: StationId | null) {
   g.fillStyle = '#f7f8f8'; g.fillRect(0, 0, W, H);
-  const k = Math.min(W / 1060, (H * 0.86) / 640), ox = (W - 1000 * k) / 2 + 10 * k, oy = H * 0.12;
-  const X = (id: StationId) => ox + STATIONS[id].schema[0] * k, Y = (id: StationId) => oy + STATIONS[id].schema[1] * k;
-  g.strokeStyle = '#cfe2ef'; g.lineWidth = 46 * k; g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath(); g.moveTo(ox + 960 * k, oy + 650 * k); g.lineTo(ox + 960 * k, oy + 330 * k); g.lineTo(ox + 760 * k, oy + 130 * k); g.lineTo(ox + 760 * k, oy - 10 * k); g.stroke();
-  g.fillStyle = '#7fa9c4'; g.font = `600 ${22 * k}px ${TEXT}`; g.textAlign = 'center'; g.fillText('Обь', ox + 800 * k, oy + 100 * k);
-  for (const l of [2, 1] as LineId[]) {
-    g.strokeStyle = LINES[l].color; g.lineWidth = 15 * k; g.beginPath();
-    const s = LINES[l].stations;
-    if (l === 2) { g.moveTo(X('sovetov'), Y('sovetov')); g.lineTo(X('sovetov') - 80 * k, Y('vokzal')); g.lineTo(X('pavlovsky') - 20 * k, Y('pavlovsky')); g.lineTo(X('vlasikha'), Y('vlasikha')); }
-    else s.forEach((id, i) => (i ? g.lineTo(X(id), Y(id)) : g.moveTo(X(id), Y(id))));
-    g.stroke();
-  }
+  const k = Math.min(W / 1140, (H * 0.88) / 720), ox = (W - 1140 * k) / 2 - 20 * k, oy = H * 0.12 - 70 * k;
+  const poly = (p: [number, number][]) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(ox + x * k, oy + y * k) : g.moveTo(ox + x * k, oy + y * k))); g.stroke(); };
+  g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#cfe2ef'; g.lineWidth = 46 * k; poly(RIVER);
+  g.fillStyle = '#5f8fae'; g.font = `600 ${22 * k}px ${TEXT}`; g.textAlign = 'center'; g.fillText('Обь', ox + 990 * k, oy + 140 * k);
+  g.lineWidth = 15 * k; g.strokeStyle = LINES[3].color; g.beginPath(); g.arc(ox + RING.x * k, oy + RING.y * k, RING.r * k, 0, 7); g.stroke();
+  for (const [l, p] of [...SCHEMA_PATHS].reverse()) { g.strokeStyle = LINES[l].color; poly(p); }
   for (const id of Object.keys(STATIONS) as StationId[]) {
-    const st = STATIONS[id], x = X(id), y = Y(id), big = st.lines.length > 1;
+    const st = STATIONS[id], x = ox + st.schema[0] * k, y = oy + st.schema[1] * k, big = st.lines.length > 1;
     g.fillStyle = '#fff'; g.strokeStyle = big ? '#151c22' : LINES[st.lines[0]].color; g.lineWidth = 6 * k;
     g.beginPath(); g.arc(x, y, (big ? 17 : 12) * k, 0, 7); g.fill(); g.stroke();
-    if (id === here) { g.fillStyle = '#151c22'; g.beginPath(); g.arc(x, y, 6.5 * k, 0, 7); g.fill(); }
-    g.fillStyle = '#151c22'; g.font = `${id === here ? 800 : 600} ${24 * k}px ${TEXT}`;
-    g.textAlign = st.label === 'r' ? 'left' : 'center'; g.textBaseline = 'middle';
-    if (st.label === 'r') g.fillText(st.name, x + 30 * k, y);
-    else if (st.label === 't') g.fillText(st.name, x, y - 32 * k);
-    else { const p = st.name.split(' '); p.forEach((t, i) => g.fillText(t, x, y + (40 + i * 27) * k)); }
+    if (id === here) { g.fillStyle = '#e0352b'; g.beginPath(); g.arc(x, y, 7.5 * k, 0, 7); g.fill(); }
+    g.fillStyle = '#151c22'; g.font = `${id === here ? 800 : 600} ${24 * k}px ${TEXT}`; g.textBaseline = 'middle';
+    for (const l of schemaLabel(id)) { g.textAlign = l.a; g.fillText(l.t, x + l.dx * k, y + l.dy * k); }
   }
 }
 export const mapPoster = (here: StationId, w = 1.8, h = 1.25): THREE.Mesh => panel(w, h, 420, (g, W, H) => {

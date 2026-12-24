@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildCar, buildLeaf, buildLights, CAR_HALF, CAR_PITCH, CARS, DOOR_HALF, DOOR_Z, SEATS, STANDS } from './CarModel';
 import { canvas, canvasTexture } from '../gfx/textures';
 import { DISPLAY, TEXT, fit } from '../gfx/signs';
-import { LINES, STATIONS, type Dir, type LineId, type StationId } from '../data/network';
+import { LINES, STATIONS, terminus, type Dir, type LineId, type StationId } from '../data/network';
 import type { Box } from '../core/Physics';
 import type { Person } from '../people/Crowd';
 
@@ -65,7 +65,7 @@ export class Train {
     this.group.rotation.y = dir > 0 ? 0 : Math.PI;
     this.group.visible = false;
     this.placeLeaves();
-    this.drawRoute(STATIONS[dir > 0 ? LINES[line].stations.at(-1)! : LINES[line].stations[0]].name);
+    const end = terminus(line, dir); this.drawRoute(end ? STATIONS[end].name : 'Кольцевая');
   }
 
   private wall(x0: number, z0: number, x1: number, z1: number, y0 = 0, y1 = 2.4): Box {
@@ -149,13 +149,15 @@ export class Train {
 
   /** Display above the doors: line progress on the left, message on the right. */
   drawScreen(next: StationId | null, atStation: boolean, message: string, blink: boolean) {
-    const { g, t, W, H } = this.screen, col = LINES[this.line].color;
+    const { g, t, W, H } = this.screen, { color: col, ink, ring } = LINES[this.line];
     g.fillStyle = '#0a0f14'; g.fillRect(0, 0, W, H);
-    const order = this.dir > 0 ? LINES[this.line].stations : [...LINES[this.line].stations].reverse();
+    let order = this.dir > 0 ? LINES[this.line].stations : [...LINES[this.line].stations].reverse();
+    // The ring has no first stop: show the lap from the previous station on.
+    if (ring && next) { const i = (order.indexOf(next) + order.length - 1) % order.length; order = [...order.slice(i), ...order.slice(0, i)]; }
     const cur = next ? order.indexOf(next) : -1, x0 = 60, step = (W * 0.6 - 90) / (order.length - 1), y = H * 0.36;
     g.lineWidth = 12; g.lineCap = 'round';
     g.strokeStyle = '#39444d'; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + step * (order.length - 1), y); g.stroke();
-    if (cur >= 0) { g.strokeStyle = col; g.beginPath(); g.moveTo(x0 + step * cur, y); g.lineTo(x0 + step * (order.length - 1), y); g.stroke(); }
+    if (cur >= 0) { g.strokeStyle = col; g.beginPath(); g.moveTo(x0 + step * cur, y); g.lineTo(ring ? W * 0.64 : x0 + step * (order.length - 1), y); g.stroke(); }
     order.forEach((id, i) => {
       const x = x0 + step * i, on = i > cur || (i === cur && (atStation || blink));
       g.fillStyle = i < cur ? '#39444d' : on ? '#fff' : col; g.beginPath(); g.arc(x, y, i === cur ? 19 : 12, 0, 7); g.fill();
@@ -164,10 +166,10 @@ export class Train {
       parts.forEach((p, k) => { const s = fit(g, p, step * 0.98, 27, TEXT, i === cur ? 700 : 500); g.font = `${i === cur ? 700 : 500} ${s}px ${TEXT}`; g.fillText(p, x, H * 0.68 + k * 28); });
     });
     g.fillStyle = col; g.fillRect(W * 0.63, 0, W * 0.37, H);
-    g.fillStyle = 'rgba(255,255,255,.8)'; g.textAlign = 'left'; g.font = `500 28px ${TEXT}`; g.fillText(message, W * 0.655, H * 0.3);
+    g.fillStyle = ink; g.globalAlpha = 0.85; g.textAlign = 'left'; g.font = `500 28px ${TEXT}`; g.fillText(message, W * 0.655, H * 0.3); g.globalAlpha = 1;
     if (next) {
       const parts = STATIONS[next].name.split(' ');
-      g.fillStyle = '#fff';
+      g.fillStyle = ink;
       parts.forEach((p, k) => { const s = fit(g, p, W * 0.32, parts.length > 1 ? 40 : 52, DISPLAY, 700); g.font = `700 ${s}px ${DISPLAY}`; g.fillText(p, W * 0.655, H * (parts.length > 1 ? 0.55 : 0.64) + k * 44); });
     }
     t.needsUpdate = true;

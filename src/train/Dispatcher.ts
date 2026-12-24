@@ -1,5 +1,5 @@
 /** Timetable and train movement for the tracks of the current station, including the ride itself. */
-import { LINES, STATIONS, nextStation, terminus, type Dir, type LineId, type StationId } from '../data/network';
+import { LINES, LINE_IDS, STATIONS, headsign, nextStation, type Dir, type LineId, type StationId } from '../data/network';
 import type { Station } from '../world/Station';
 import type { Floor } from '../core/Physics';
 import { Train } from './Train';
@@ -34,7 +34,7 @@ export class Dispatcher {
 
   /** Train models are shared by all stations. */
   trains(): Train[] {
-    if (!this.pool.size) for (const line of [1, 2] as const) for (const dir of [1, -1] as const) this.pool.set(`${line}${dir}`, new Train(line, dir));
+    if (!this.pool.size) for (const line of LINE_IDS) for (const dir of [1, -1] as const) this.pool.set(`${line}${dir}`, new Train(line, dir));
     return [...this.pool.values()];
   }
 
@@ -85,7 +85,7 @@ export class Dispatcher {
           k.t -= dt;
           if (k.t <= 0) {
             tr.z = START; tr.speed = VMAX; tr.setVisible(true); this.set(k, 'arriving'); this.ev.populate(k);
-            this.ev.say(nx ? `На ${k.dir > 0 ? 'первый' : 'второй'} путь прибывает поезд до станции «${STATIONS[terminus(k.line, k.dir)].name}».` : `На ${k.dir > 0 ? 'первый' : 'второй'} путь прибывает поезд. Посадки нет.`, k, 'platform');
+            this.ev.say(nx ? `На ${k.dir > 0 ? 'первый' : 'второй'} путь прибывает поезд ${LINES[k.line].ring ? 'Кольцевой линии в сторону станции' : 'до станции'} «${STATIONS[headsign(k.line, st.id, k.dir)!].name}».` : `На ${k.dir > 0 ? 'первый' : 'второй'} путь прибывает поезд. Посадки нет.`, k, 'platform');
           }
           break;
         case 'arriving': {

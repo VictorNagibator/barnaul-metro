@@ -53,7 +53,7 @@ function newYearTree(c: StreetCtx, x: number, z: number, h: number) {
 const ice = () => M('stone', 0xa9d4ea, { rough: 0.08, env: 1.6, glow: 0.12 });
 const plazaLamps = (c: StreetCtx, pts: P2[]) => { for (const [x, z] of pts) c.lampPost(x, z, 4.4); };
 
-export const PLANS: Record<StationId, StreetPlan> = {
+const BUILT = {
   rechnoy: {
     plaza: 26, bus: 'Речной вокзал', cars: 8, west: ['stalin', 'brick'], east: ['brick', 'stalin'], floors: [3, 5], trees: 'bare', backdrop: 'panel', backFloors: [5, 9], shops: ['Рыба', 'Чай', ...SHOPS],
     build(c) {
@@ -247,4 +247,6 @@ export const PLANS: Record<StationId, StreetPlan> = {
       plazaLamps(c, [[36, -90], [36, -68], [47, -88], [47, -72]]); c.walk.push([42, -80], [46, -88], [40, -70]);
     },
   },
-};
+} satisfies Partial<Record<StationId, StreetPlan>>;
+
+export const PLANS: Record<StationId, StreetPlan> = { ...BUILT, pokrovskaya: BUILT.demidovskaya, yubileyny: BUILT.vlasikha, potok: BUILT.transmash, izumrudny: BUILT.oktyabrya };
