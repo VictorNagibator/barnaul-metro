@@ -117,7 +117,7 @@ export function buildVestibule(group: THREE.Group, b: Builder, world: World, inf
   for (const s of SIDES) { const t = textSign(3.2, 0.5, `Метро «${info.name}»`, { bg: '#d9372c', glow: 1.2, arrow: s > 0 ? 0 : Math.PI }); add(t, s * 9.2, Y + 2.35, p.z1 - 0.03, Math.PI); }
 
   // Stairs to the street
-  const step = M('stone', 0xa9adb0, { rough: 0.75 }), side = M('stone', 0x8c9195, { rough: 0.6 });
+  const step = M('stone', 0xa9adb0, { rough: 0.75 }), side = M('stone', 0xc3c8cb, { rough: 0.6 }), strip = lamp(0xfff0da, 3.4);
   for (const s of SIDES) {
     const xa = Math.min(s * STAIR.x0, s * STAIR.x1), xb = Math.max(s * STAIR.x0, s * STAIR.x1);
     let z = STAIR.z0, y = Y;
@@ -132,6 +132,7 @@ export function buildVestibule(group: THREE.Group, b: Builder, world: World, inf
     // Handrails follow the flights.
     for (const x of [xa + 0.1, (xa + xb) / 2, xb - 0.1]) {
       const pts: [number, number][] = [[STAIR.z0 - 0.3, Y], [STAIR.z0, Y], [zb, Y + 2.7], [zc, Y + 2.7], [STAIR.z1, GROUND], [STAIR.z1 + 0.35, GROUND]];
+      if (x < xa + 1 || x > xb - 1) { const wx = x < xa + 1 ? xa + 0.02 : xb - 0.02; for (let i = 1; i < 4; i++) b.tube(strip, [wx, pts[i][1] + 1.75, pts[i][0]], [wx, pts[i + 1][1] + 1.75, pts[i + 1][0]], 0.03, 6); }
       for (let i = 0; i < pts.length - 1; i++) b.tube(st, [x, pts[i][1] + 0.92, pts[i][0]], [x, pts[i + 1][1] + 0.92, pts[i + 1][0]], 0.026, 8);
       if (x > xa + 1 && x < xb - 1) { for (const [q, h] of pts.slice(1, 5)) b.tube(st, [x, h, q], [x, h + 0.92, q], 0.024, 8); world.box(x - 0.04, Y, STAIR.z0, x + 0.04, GROUND + 1, STAIR.z1); }
     }
