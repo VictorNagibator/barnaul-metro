@@ -4,11 +4,10 @@ import type { Station } from '../world/Station';
 import { HALL_B } from '../world/Station';
 import type { Track } from '../train/Dispatcher';
 import type { Slot } from '../train/Train';
-import { GATE_Z, type Gate } from '../world/Gates';
-import { ESC_Z0, ESC_Z1, LANES, RISE } from '../world/Escalators';
-import { CASH_Z, GROUND, STAIR } from '../world/Vestibule';
+import type { Gate } from '../world/Gates';
+import { ESC_Z0, ESC_Z1, GROUND, RISE, STAIR, clerk } from '../world/layout';
 import { clamp, damp, pick, rng } from '../core/math';
-import type { LineId, Dir } from '../data/network';
+import { isTerminal, type LineId, type Dir } from '../data/network';
 
 interface Way { x: number; z: number; gate?: Gate; /** Acceptable distance. */ r?: number }
 type Mode = 'walk' | 'wait' | 'ride' | 'still' | 'stroll';
@@ -49,21 +48,19 @@ export class Director {
     this.staff();
     for (let i = 0; i < 13; i++) this.stroller();
   }
-  private boards(t: Track) { const s = this.st.info.id; return !(t.dir > 0 ? this.last(t.line) === s : this.first(t.line) === s); }
-  private last(l: LineId) { return l === 1 ? 'kosmonavtov' : 'vlasikha'; }
-  private first(l: LineId) { return l === 1 ? 'rechnoy' : 'sovetov'; }
+  private boards(t: Track) { return !isTerminal(t.line, this.st.info.id, t.dir); }
   private hallX(line: LineId) { return line === this.st.info.lines[0] ? 0 : HALL_B; }
 
   private staff() {
     const put = (x: number, y: number, z: number, ry: number, arm = 0) => { const a = this.make(x, y, z); if (a) { a.p.ry = ry; a.p.arm = arm; } };
-    put(11.35, RISE, CASH_Z - 1.9, -Math.PI / 2); put(11.35, RISE, CASH_Z + 1.9, -Math.PI / 2, 1); put(0.2, RISE, GATE_Z + 0.1, Math.PI); put(2.4, RISE, -95.2, Math.PI * 0.9);
+    for (const w of this.st.layout.windows) { const c = clerk(w); put(c.x, RISE + 0.12, c.z, c.ry); } put(0.2, RISE, this.st.layout.gateZ + 0.1, Math.PI); put(2.4, RISE, -95.2, Math.PI * 0.9);
   }
 
   // ---------- paths
   private spot(t: Track): Way { const s = -t.dir; return { x: this.hallX(t.line) + s * (4.25 + this.r() * 0.65), z: (this.r() - 0.5) * 72 }; }
   /** From the ticket hall down to the platform of a line. */
   private descend(line: LineId): Way[] {
-    const g = pick(this.r, this.st.gates.list.filter((q) => q.kind === 'in')), l = LANES[0].x + (this.r() - 0.5) * 0.3, w = [{ x: g.x, z: GATE_Z - 1.6 }, { x: g.x, z: GATE_Z - 0.7, gate: g, r: 0.2 }, { x: g.x, z: GATE_Z + 1.6 }, { x: l, z: ESC_Z1 - 2.2, r: 0.35 }, { x: l, z: ESC_Z0 + 2.6, r: 0.5 }, { x: l * 0.7, z: -43 }];
+    const g = pick(this.r, this.st.gates.list.filter((q) => q.kind === 'in')), GATE_Z = this.st.layout.gateZ, l = pick(this.r, this.st.layout.lanes.filter((q) => q.belt > 0)).x + (this.r() - 0.5) * 0.3, w = [{ x: g.x, z: GATE_Z - 1.6 }, { x: g.x, z: GATE_Z - 0.7, gate: g, r: 0.2 }, { x: g.x, z: GATE_Z + 1.6 }, { x: l, z: ESC_Z1 - 2.2, r: 0.35 }, { x: l, z: ESC_Z0 + 2.6, r: 0.5 }, { x: l * 0.7, z: -43 }];
     return this.hallX(line) ? [...w, ...this.cross(1)] : w;
   }
   /** Interchange passage; way = 1 from the first hall to the second. */
@@ -72,7 +69,7 @@ export class Director {
     return [{ x: a + o, z: 30 }, { x: a + o, z: 44 }, { x: a + o, z: 58.6 }, { x: a + way * 3, z: 60.6 + o * 0.6 }, { x: b - way * 3, z: 60.6 + o * 0.6 }, { x: b + o, z: 58.6 }, { x: b + o, z: 44 }, { x: b + o, z: 38 }];
   }
   private ascend(line: LineId): Way[] {
-    const g = pick(this.r, this.st.gates.list.filter((q) => q.kind === 'out')), l = LANES[this.r() < 0.5 ? 1 : 2].x + (this.r() - 0.5) * 0.3, side = this.r() < 0.5 ? 1 : -1, o = 1.5 + this.r() * 0.6;
+    const g = pick(this.r, this.st.gates.list.filter((q) => q.kind === 'out')), GATE_Z = this.st.layout.gateZ, l = pick(this.r, this.st.layout.lanes.filter((q) => q.belt < 0)).x + (this.r() - 0.5) * 0.3, side = this.r() < 0.5 ? 1 : -1, o = 1.5 + this.r() * 0.6;
     const w: Way[] = [{ x: l * 0.7, z: -40 }, { x: l, z: ESC_Z0 + 2.4, r: 0.35 }, { x: l, z: ESC_Z1 - 2.6, r: 0.5 }, { x: g.x, z: GATE_Z + 1.6 }, { x: g.x, z: GATE_Z + 0.7, gate: g, r: 0.2 }, { x: g.x, z: GATE_Z - 1.6 }, { x: 2, z: -96 }, { x: 2, z: -99 }, ...this.stairs(side, o, true)];
     return this.hallX(line) ? [...this.cross(-1), ...w] : w;
   }
@@ -121,11 +118,11 @@ export class Director {
 
   /** Fill an arriving train. */
   populate(t: Track) {
-    const n = t.dir > 0 === (this.first(t.line) === this.st.info.id) && !this.boards(t) ? 0 : this.fresh(t) ? 0 : 24;
+    const n = this.fresh(t) ? 0 : 24;
     for (let i = 0; i < n; i++) this.seatOne(t);
   }
   /** A train that starts its route here comes in empty. */
-  private fresh(t: Track) { return (t.dir > 0 ? this.first(t.line) : this.last(t.line)) === this.st.info.id; }
+  private fresh(t: Track) { return isTerminal(t.line, this.st.info.id, -t.dir as Dir); }
   private seatOne(t: Track) {
     const free = t.train.slots.filter((s) => !s.who && (s.sit || this.r() < 0.25)); if (!free.length) return;
     const s = pick(this.r, free), a = this.make(0, 0, 0); if (!a) return; this.settle(a, t, s);

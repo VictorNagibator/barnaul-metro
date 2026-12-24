@@ -5,7 +5,7 @@ import { M, lamp, steel, darkSteel, bronze, gold, glass, blackMat } from '../gfx
 import { panel, textSign, DISPLAY } from '../gfx/signs';
 import type { StationId } from '../data/network';
 import { rng } from '../core/math';
-import { GROUND as G } from '../world/Vestibule';
+import { GROUND as G } from '../world/layout';
 import type { StreetCtx, StreetPlan } from './Street';
 import { CELL, facade, facadeBox } from './facades';
 

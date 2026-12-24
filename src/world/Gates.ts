@@ -5,11 +5,8 @@ import { M, lamp, steel, glass, rubber } from '../gfx/materials';
 import { canvas, canvasTexture } from '../gfx/textures';
 import { TEXT } from '../gfx/signs';
 import type { Box, World } from '../core/Physics';
-import { RISE } from './Escalators';
+import { RISE, type Layout } from './layout';
 
-export const GATE_Z = -83;
-export const GATE_IN = [-5.7, -4.75, -3.8, -2.85];
-export const GATE_OUT = [2.85, 3.8, 4.75, 5.7];
 type Face = 'ready' | 'go' | 'deny' | 'closed';
 
 const faces = new Map<Face, THREE.MeshBasicMaterial>();
@@ -38,8 +35,9 @@ export class Gate {
 export class Gates {
   readonly list: Gate[] = [];
 
-  constructor(group: THREE.Group, b: Builder, world: World) {
-    const y = RISE, z = GATE_Z, body = M('metal', 0xd4d8db, { rough: 0.35, metal: 0.8 }), dark = M(null, 0x1c2126, { rough: 0.35 });
+  constructor(group: THREE.Group, b: Builder, world: World, layout: Layout) {
+    const xs = Array.from({ length: layout.gates }, (_, i) => 2.85 + i * 0.95), end = xs[xs.length - 1] + 0.6, X = layout.half;
+    const y = RISE, z = layout.gateZ, body = M('metal', 0xd4d8db, { rough: 0.35, metal: 0.8 }), dark = M(null, 0x1c2126, { rough: 0.35 });
     const cab = (x: number) => {
       b.box(body, x, y + 0.5, z, 0.26, 0.96, 1.7, { bevel: 0.03 }); b.box(dark, x, y + 1.0, z, 0.27, 0.05, 1.72, { bevel: 0.02 });
       world.box(x - 0.13, y, z - 0.85, x + 0.13, y + 1.05, z + 0.85);
@@ -47,9 +45,9 @@ export class Gates {
     const wingB = new Builder(), wg = new THREE.Group();
     wingB.box(glass(0xd8eef2, 0.32), 0.15, 0.66, 0, 0.29, 0.86, 0.014); wingB.box(lamp(0xff5a48, 1.2), 0.15, 1.1, 0, 0.29, 0.02, 0.018); wingB.box(rubber(), 0.295, 0.66, 0, 0.012, 0.86, 0.02);
     const wing = wingB.build(wg);
-    for (const [xs, kind] of [[GATE_IN, 'in'], [GATE_OUT, 'out']] as const) {
-      cab(xs[0] - 0.475); for (const x of xs) cab(x + 0.475);
-      for (const x of xs) {
+    for (const [list, kind] of [[xs.map((q) => -q).reverse(), 'in'], [xs, 'out']] as const) {
+      cab(list[0] - 0.475); for (const x of list) cab(x + 0.475);
+      for (const x of list) {
         const g = new Gate(x, kind, world.box(x - 0.36, y, z - 0.08, x + 0.36, y + 1.2, z + 0.08));
         for (const s of [-1, 1]) {
           const o = new THREE.Group(); for (const m of wing) o.add(new THREE.Mesh(m.geometry, m.material));
@@ -69,7 +67,7 @@ export class Gates {
       }
     }
     // Glass fences to the walls and around the attendant's booth.
-    for (const [x0, x1] of [[-12, -6.3], [6.3, 12], [-2.25, -1.5], [1.5, 2.25]]) {
+    for (const [x0, x1] of [[-X, -end], [end, X], [-2.25, -1.5], [1.5, 2.25]]) {
       b.span(glass(0xcfe3e6, 0.2), x0, y + 0.12, z - 0.012, x1, y + 1.25, z + 0.012); b.span(steel(), x0, y + 1.25, z - 0.03, x1, y + 1.3, z + 0.03); b.span(steel(), x0, y, z - 0.03, x1, y + 0.1, z + 0.03);
       const n = Math.max(1, Math.round((x1 - x0) / 1.6)); for (let i = 0; i <= n; i++) b.box(steel(), x0 + ((x1 - x0) * i) / n, y + 0.63, z, 0.045, 1.26, 0.06);
       world.box(x0, y, z - 0.1, x1, y + 1.6, z + 0.1);

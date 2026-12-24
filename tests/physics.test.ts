@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/core/Physics';
 import { Player } from '../src/core/Player';
-import { stairY, STAIR, GROUND } from '../src/world/Vestibule';
-import { ESC_Z0, ESC_Z1, RISE, escalatorY } from '../src/world/Escalators';
+import { stairY } from '../src/world/Vestibule';
+import { ESC_Z0, ESC_Z1, GROUND, RISE, STAIR, escalatorY } from '../src/world/layout';
 
 const walk = (p: Player, w: World, sec: number, key = 'KeyW', fps = 30) => { p.keys.add(key); for (let i = 0; i < sec * fps; i++) p.update(1 / fps, w, null, false); p.keys.clear(); };
 

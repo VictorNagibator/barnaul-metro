@@ -1,7 +1,6 @@
 /** A complete station: platform halls, ticket hall, interchange and the street above. */
 import * as THREE from 'three';
 import { Builder, disposeGroup } from '../gfx/Builder';
-import { M } from '../gfx/materials';
 import { STATIONS, type StationId, type StationInfo } from '../data/network';
 import { World, type Box } from '../core/Physics';
 import { hashStr } from '../core/math';
@@ -9,6 +8,8 @@ import { buildHall, type Hall } from './Hall';
 import { Escalators } from './Escalators';
 import { Gates } from './Gates';
 import { buildTransfer, buildVestibule } from './Vestibule';
+import { LAYOUTS, type Layout } from './layout';
+import { VEST_LOOKS, type VestLook } from './vestibules';
 import { Street, type DayTime } from '../street/Street';
 import { EDGE, HALF } from './parts';
 import { TRAIN_HALF } from '../train/Train';
@@ -18,6 +19,8 @@ export const HALL_B = 48;
 
 export class Station {
   readonly info: StationInfo;
+  readonly layout: Layout;
+  readonly look: VestLook;
   readonly world = new World();
   readonly group = new THREE.Group();
   readonly vest = new THREE.Group();
@@ -29,7 +32,7 @@ export class Station {
   /** Keeps people off the track while no train stands there; keyed by line and direction. The ends beyond the train stay closed. */
   readonly guards = new Map<string, Box>();
 
-  private constructor(id: StationId) { this.info = STATIONS[id]; }
+  private constructor(id: StationId) { this.info = STATIONS[id]; this.layout = LAYOUTS[id]; this.look = VEST_LOOKS[id](); }
 
   static async build(id: StationId, time: DayTime, breathe: () => Promise<void>): Promise<Station> {
     const s = new Station(id), { world, info } = s;
@@ -39,13 +42,14 @@ export class Station {
     });
     for (const [i, line] of info.lines.entries()) { s.halls.push(buildHall(id, line, i * HALL_B, { south: i === 0, north: info.lines.length > 1 }, world)); await breathe(); }
     const b = new Builder(), seed = hashStr(id) % 97, spec = s.halls[0].spec;
-    s.escalators = new Escalators(s.vest, b, world, spec.end, M('wood', 0xa9774a, { rough: 0.42 }), seed);
+    s.escalators = new Escalators(s.vest, b, world, s.layout, s.look.esc, seed);
     await breathe();
-    buildVestibule(s.vest, b, world, info, spec, seed);
-    s.gates = new Gates(s.vest, b, world);
+    buildVestibule(s.vest, b, world, info, s.layout, s.look, seed);
+    await breathe();
+    s.gates = new Gates(s.vest, b, world, s.layout);
     b.build(s.vest);
     await breathe();
-    if (info.lines.length > 1) { const tb = new Builder(); buildTransfer(tb, s.transfer, world, HALL_B, spec.end, spec.frame); tb.build(s.transfer); await breathe(); }
+    if (info.lines.length > 1) { const tb = new Builder(); buildTransfer(tb, s.transfer, world, info, HALL_B, spec.end, spec.frame); tb.build(s.transfer); await breathe(); }
     s.street = new Street(info, world);
     s.street.time = time;
     await s.street.build(breathe);

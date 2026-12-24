@@ -64,11 +64,12 @@ export class Builder {
       v.fromBufferAttribute(p as THREE.BufferAttribute, i);
       n.fromBufferAttribute(no as THREE.BufferAttribute, i);
       if (uvMode === 'world') {
-        const wx = mx ? v.clone().applyMatrix4(mx) : v;
-        const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+        // Pick the projection after rotation, or turned walls would smear the texture.
+        const wx = mx ? e1.copy(v).applyMatrix4(mx) : v, wn = mx ? e2.copy(n).transformDirection(mx) : n;
+        const ax = Math.abs(wn.x), ay = Math.abs(wn.y), az = Math.abs(wn.z);
         if (ay >= ax && ay >= az) b.uv.push(wx.x / tile, -wx.z / tile);
-        else if (ax >= az) b.uv.push((n.x > 0 ? -wx.z : wx.z) / tile, wx.y / tile);
-        else b.uv.push((n.z > 0 ? wx.x : -wx.x) / tile, wx.y / tile);
+        else if (ax >= az) b.uv.push((wn.x > 0 ? -wx.z : wx.z) / tile, wx.y / tile);
+        else b.uv.push((wn.z > 0 ? wx.x : -wx.x) / tile, wx.y / tile);
       } else b.uv.push(uv.getX(i), uv.getY(i));
       v.applyMatrix4(full); n.applyMatrix3(nm).normalize();
       b.pos.push(v.x, v.y, v.z); b.nor.push(n.x, n.y, n.z);

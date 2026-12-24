@@ -7,7 +7,7 @@ import { logo, mapPoster, panel, poster, textSign } from '../gfx/signs';
 import type { StationInfo } from '../data/network';
 import type { World } from '../core/Physics';
 import { hashStr, rng, pick, type Rng } from '../core/math';
-import { GROUND, STAIR } from '../world/Vestibule';
+import { GROUND, STAIR } from '../world/layout';
 import { CELL, facade, facadeBox, setWindowGlow, shopFront, type FacadeStyle } from './facades';
 import { Sky, Snowfall, plantTrees, smoke, snowRidge, type TreeKind } from './nature';
 import { Traffic } from './Traffic';

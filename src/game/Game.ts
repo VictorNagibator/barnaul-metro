@@ -7,9 +7,8 @@ import { LINES, STATIONS, nextStation, type StationId } from '../data/network';
 import { HALL_B, Station } from '../world/Station';
 import { Tunnels } from '../world/Tunnels';
 import { hallRig, transferRig, trainRig, vestRig } from '../world/Rigs';
-import { GATE_Z, type Gate } from '../world/Gates';
-import { CASH_Z, GROUND, MACHINES } from '../world/Vestibule';
-import { RISE } from '../world/Escalators';
+import type { Gate } from '../world/Gates';
+import { GROUND, RISE } from '../world/layout';
 import { Dispatcher, type Track } from '../train/Dispatcher';
 import { TRAIN_HALF, type Slot } from '../train/Train';
 import { Crowd } from '../people/Crowd';
@@ -238,10 +237,10 @@ export class Game implements Host {
       return null;
     }
     if (p.y > RISE - 0.5 && p.y < RISE + 0.5) {
-      const g = st.gates.list.find((q) => q.kind === 'in' && p.z < GATE_Z && faces(q.x - 0.2, GATE_Z - 0.6, 1.5, 0.2) && Math.abs(q.x - p.x) < 0.62);
+      const GATE_Z = st.layout.gateZ, g = st.gates.list.find((q) => q.kind === 'in' && p.z < GATE_Z && faces(q.x - 0.2, GATE_Z - 0.6, 1.5, 0.2) && Math.abs(q.x - p.x) < 0.62);
       if (g) return this.paid ? null : { text: this.wallet.card !== null && this.wallet.card >= 40 ? 'Приложить карту «Алтын»' : this.wallet.tickets ? 'Приложить билет' : 'Приложить билет (его пока нет)', run: () => this.tap(g) };
-      if (MACHINES.some((z) => faces(-11.3, z, 2.1))) return { text: 'Билетный автомат', run: () => this.dialog(() => this.ui.showMachine()) };
-      if ([-1.9, 1.9].some((d) => faces(11.1, CASH_Z + d, 2.3))) return { text: 'Обратиться в кассу', run: () => this.dialog(() => this.ui.showCash()) };
+      if (st.layout.machines.some((m) => faces(m.x, m.z, 2.1))) return { text: 'Билетный автомат', run: () => this.dialog(() => this.ui.showMachine()) };
+      if (st.layout.windows.some((w) => faces(w.x, w.z, 1.9))) return { text: 'Обратиться в кассу', run: () => this.dialog(() => this.ui.showCash()) };
       return null;
     }
     if (p.y < 1) for (const h of st.halls) for (const s of h.seats) if (!s.taken && faces(s.x, s.z, 1.3, 0.4)) return { text: 'Сесть на скамью', run: () => { s.taken = true; this.hallSeat = s; p.sit({ x: s.x, y: 0, z: s.z, ry: s.ry }); } };
@@ -254,7 +253,7 @@ export class Game implements Host {
 
   /** The gate line is one-way for the player: in only after paying, out only through the exit side. */
   private gateRules(z0: number) {
-    const p = this.player, st = this.station!; if (Math.abs(p.y - RISE) > 0.6 || Math.abs(p.z - GATE_Z) > 3) return;
+    const p = this.player, st = this.station!, GATE_Z = st.layout.gateZ; if (Math.abs(p.y - RISE) > 0.6 || Math.abs(p.z - GATE_Z) > 3) return;
     const lane = p.x < 0 ? 'in' : 'out', S = 0.42;
     if (lane === 'in') {
       if (this.paid) { for (const g of st.gates.list) if (g.kind === 'in' && Math.abs(g.x - p.x) < 0.5 && p.z < GATE_Z + 0.4) g.admit(0.7); if (p.z > GATE_Z + 0.9) this.paid = false; }
@@ -335,7 +334,7 @@ export class Game implements Host {
     const w = this.wallet, ticket = w.tickets > 0 || (w.card ?? 0) >= 40;
     if (r) ui.setTask(moving ? 'Едем. Можно сесть или постоять у окна.' : r.state === 'arriving' ? 'Подъезжаем к станции.' : nx ? 'Поезд отправится через несколько секунд.' : 'Поезд дальше не идёт: выйдите на платформу.', moving ? [['F', 'держать, чтобы ускорить']] : []);
     else if (this.zone === 'street') ui.setTask('Вход в метро под красным навесом со знаком «М».', [['M', 'карта метро'], ['T', 'время суток']]);
-    else if (this.zone === 'vest') ui.setTask(p.z > GATE_Z ? 'Эскалатор вниз — к поездам, выход в город — правые турникеты.' : ticket ? 'Приложите билет к турникету слева от будки.' : 'Купите билет в автомате у стены или в кассе напротив.', [['M', 'карта метро']]);
+    else if (this.zone === 'vest') ui.setTask(p.z > st.layout.gateZ ? 'Эскалатор вниз — к поездам, выход в город — правые турникеты.' : ticket ? 'Приложите билет к турникету слева от будки.' : 'Купите билет в автомате или в кассе.', [['M', 'карта метро']]);
     else ui.setTask(this.zone === 'transfer' ? 'Идите по указателям на другую линию.' : 'Время до поезда — на табло над платформой.', [['M', 'карта метро']]);
     // Departure boards tick once a second.
     this.boardT -= dt; if (this.boardT <= 0) { this.boardT = 1; const d = new Date(), c = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; for (const t of this.dispatcher.tracks) { st.halls.find((q) => q.line === t.line)!.board(t.dir, this.dispatcher.eta(t), c); if (this.riding === t) this.dispatcher.refresh(t, Math.floor(this.time) % 2 === 0); } }
@@ -354,9 +353,9 @@ export class Game implements Host {
     // Light
     let a: Rig, b: Rig, k = 0; const base = hallRig(hall.spec, hall.ox);
     if (r) { const [lx] = r.train.toLocal(p.x, p.z); a = b = trainRig(r.train.wx, r.train.oy, r.train.wz); if (r.train.door > 0.5 && lx > 0.85) { a = base; k = 1 - smooth(0.9, 1.3, lx) * 0.5; } }
-    else if (y > 11.4) { a = vestRig(); b = st.street.rig(p.x, p.z); k = smooth(11.6, 15.6, y); }
+    else if (y > 11.4) { a = vestRig(st.look); b = st.street.rig(p.x, p.z); k = smooth(11.6, 15.6, y); }
     else if (p.z > 43) { a = base; b = transferRig(HALL_B); k = smooth(0.8, 5, y); }
-    else { a = base; b = vestRig(); k = smooth(1.5, 9.5, y); }
+    else { a = base; b = vestRig(st.look); k = smooth(1.5, 9.5, y); }
     this.lights.apply(a, b, k, this.focus.set(p.x, y, p.z));
     this.R.exposure = this.lights.exposure; this.R.bloom = this.lights.bloom; this.R.aoAmount = this.lights.ao;
     this.R.mirrorY = street && y > 12 ? null : r ? (Math.abs(r.train.z) < 60 ? 0 : null) : y > 9 ? RISE : p.z > 43 && y > 2.8 ? 5.4 : 0;
