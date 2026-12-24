@@ -94,7 +94,7 @@ export class Builder {
   box(mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, o: Opt = {}) {
     const bv = Math.min(o.bevel ?? 0, sx * 0.49, sy * 0.49, sz * 0.49);
     const g = bv > 0
-      ? cached(`r${sx.toFixed(3)},${sy.toFixed(3)},${sz.toFixed(3)},${bv.toFixed(3)}`, () => new RoundedBoxGeometry(sx, sy, sz, 2, bv))
+      ? cached(`r${sx.toFixed(3)},${sy.toFixed(3)},${sz.toFixed(3)},${bv.toFixed(3)}`, () => new RoundedBoxGeometry(sx, sy, sz, bv > 0.035 ? 2 : 1, bv))
       : cached(`b${sx.toFixed(3)},${sy.toFixed(3)},${sz.toFixed(3)}`, () => new THREE.BoxGeometry(sx, sy, sz));
     this.geo(mat, g, this.mx(x, y, z, o), 'world', o);
   }
@@ -252,6 +252,7 @@ export function disposeGroup(g: THREE.Object3D) {
       const mat = m.material as THREE.MeshStandardMaterial;
       if (mat?.userData?.own) { mat.map?.dispose(); mat.dispose(); }
     }
+    if ((o as THREE.Points).isPoints) { (o as THREE.Points).geometry.dispose(); ((o as THREE.Points).material as THREE.Material).dispose(); }
     if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
   });
   g.removeFromParent();

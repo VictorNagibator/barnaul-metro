@@ -9,6 +9,8 @@ export interface MatOpt {
   /** Self-illumination using the same texture (car interiors, washed walls). */
   glow?: number;
   env?: number; opacity?: number; double?: boolean;
+  /** Snow settles on upward-facing parts, 0..1. */
+  snow?: number;
 }
 
 /** Shared mirror uniforms: one horizontal plane is active per frame. */
@@ -38,6 +40,7 @@ export function M(kind: SurfaceKind | null, color: THREE.ColorRepresentation, o:
   if (o.opacity !== undefined) { m.transparent = true; m.opacity = o.opacity; m.depthWrite = false; m.userData.order = 5; }
   m.userData.tile = o.tile ?? (kind ? TILE[kind] : 1);
   if (o.mirror) addMirror(m, o.mirror);
+  if (o.snow) addSnow(m, o.snow);
   cache.set(key, m);
   return m;
 }
@@ -60,6 +63,26 @@ export const bronze = () => M('metal', 0xb07a3c, { rough: 0.4, metal: 0.95 });
 export const gold = () => M('metal', 0xd9a441, { rough: 0.32, metal: 1 });
 export const blackMat = () => M(null, 0x0b0c0e, { rough: 0.8 });
 export const rubber = () => M(null, 0x141517, { rough: 0.62 });
+
+export function addSnow(m: THREE.MeshStandardMaterial, amount: number) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uSnow = { value: amount };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp; varying vec3 vSnowP;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+vec4 snN = vec4(objectNormal, 0.0); vec4 snP = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+snN = instanceMatrix * snN; snP = instanceMatrix * snP;
+#endif
+vUp = normalize((modelMatrix * snN).xyz).y; vSnowP = (modelMatrix * snP).xyz;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp; varying vec3 vSnowP; uniform float uSnow;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float snW = sin(vSnowP.x * 3.1 + sin(vSnowP.z * 2.3)) * sin(vSnowP.z * 2.7 + vSnowP.y) * 0.12;
+float snK = smoothstep(0.42, 0.72, vUp + snW) * uSnow;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.89, 0.96), snK);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.9, snK);');
+  };
+  m.customProgramCacheKey = () => 'snow';
+}
 
 function addMirror(m: THREE.MeshStandardMaterial, strength: number) {
   m.onBeforeCompile = (s) => {

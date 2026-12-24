@@ -120,7 +120,7 @@ const defs: Record<string, () => Surface> = {
     const w = fbm(ou, ov, 4, 4, 11) - 0.5;
     const r1 = 1 - Math.abs(2 * fbm(ou + w * 0.35, ov + w * 0.2, 3, 4, 31) - 1);
     const r2 = 1 - Math.abs(2 * fbm(ou - w * 0.3, ov + w * 0.4, 6, 3, 57) - 1);
-    const vein = Math.pow(r1, 22) * 0.34 + Math.pow(r2, 26) * 0.16;
+    const vein = Math.pow(r1, 30) * 0.17 * smooth(0.3, 0.65, fbm(ou, ov, 3, 2, 91)) + Math.pow(r1, 5) * 0.05 + Math.pow(r2, 34) * 0.06;
     const c = 0.9 + 0.09 * fbm(ou, ov, 3, 3, 5) - vein + (cell(id, 5) - 0.5) * 0.05;
     const q = 0.5 + 0.5 * j;
     o.r = c * q; o.g = (c - vein * 0.03) * q; o.b = (c - vein * 0.08 - 0.012) * q;
@@ -131,9 +131,8 @@ const defs: Record<string, () => Surface> = {
     const j = joint(u, v, 3, 3, 0.007, 0.007);
     const id = joint.id;
     const a = noise(u * 200, v * 200, 200, 3), b = noise(u * 130, v * 130, 130, 9), c = noise(u * 330, v * 330, 330, 21);
-    let g = 0.66 + (a - 0.5) * 0.42 + (c - 0.5) * 0.24;
-    if (b > 0.74) g -= 0.26;
-    if (b < 0.2) g += 0.16;
+    const g0 = 0.7 + (a - 0.5) * 0.2 + (c - 0.5) * 0.14;
+    let g = g0 - smooth(0.66, 0.86, b) * 0.2 + smooth(0.26, 0.1, b) * 0.1;
     g += (cell(id, 2) - 0.5) * 0.09 + (fbm(u, v, 5, 3, 77) - 0.5) * 0.12;
     set(o, g * (0.42 + 0.58 * j));
     o.h = j; o.k = 1 - 0.3 * j + (a - 0.5) * 0.12;
@@ -141,8 +140,7 @@ const defs: Record<string, () => Surface> = {
   // Jointless granite for steps, kerbs and plinths.
   stone: () => surface(512, 3, (u, v, o) => {
     const a = noise(u * 150, v * 150, 150, 3), b = noise(u * 90, v * 90, 90, 9);
-    let g = 0.7 + (a - 0.5) * 0.4 + (fbm(u, v, 4, 4, 13) - 0.5) * 0.25;
-    if (b > 0.78) g -= 0.22;
+    const g = 0.74 + (a - 0.5) * 0.2 + (fbm(u, v, 4, 4, 13) - 0.5) * 0.18 - smooth(0.7, 0.9, b) * 0.16;
     set(o, g); o.h = a * 0.3; o.k = 0.9;
   }),
   terrazzo: () => surface(512, 3, (u, v, o) => {
@@ -166,7 +164,7 @@ const defs: Record<string, () => Surface> = {
     let g = 0.42 + band * 0.32 + (fbm(ou, ov, 12, 3, 2) - 0.5) * 0.3;
     let red = 0;
     if (w > 0.6) red = smooth(0.6, 0.72, w) * 0.4;
-    const s = spk > 0.8 ? 0.22 : 0;
+    const s = smooth(0.78, 0.95, spk) * 0.2;
     const q = 0.45 + 0.55 * j;
     o.r = (g * 0.86 + red + s) * q; o.g = (g + s) * q; o.b = (g * 0.88 + s) * q;
     o.h = j; o.k = 1 - 0.35 * j;
@@ -203,7 +201,7 @@ const defs: Record<string, () => Surface> = {
   }),
   metal: () => surface(512, 1.2, (u, v, o) => {
     const s = noise(u * 4, v * 256, 256, 3) * 0.6 + noise(u * 10, v * 128, 128, 8) * 0.4;
-    set(o, 0.84 + (s - 0.5) * 0.18); o.h = s; o.k = 0.75 + (s - 0.5) * 0.5;
+    set(o, 0.88 + (s - 0.5) * 0.07); o.h = s * 0.5; o.k = 0.8 + (s - 0.5) * 0.25;
   }),
   // Framed steel sheet with rivets and traces of rust.
   rivet: () => surface(512, 12, (u, v, o) => {
