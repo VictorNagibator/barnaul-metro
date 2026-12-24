@@ -15,6 +15,8 @@ export class Tunnels {
   private lines: { x: number; side: 1 | -1 }[] = [];
   private center = NaN;
   private hole = true;
+  private shade: { m: THREE.MeshStandardMaterial; c: THREE.Color }[] = [];
+  private k = 1;
 
   constructor() {
     const b = new Builder(), g = new THREE.Group();
@@ -44,10 +46,18 @@ export class Tunnels {
       new THREE.MeshBasicMaterial({ map: glowTexture(), color: new THREE.Color(0.5, 0.33, 0.17), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, depthTest: true }));
     meshes.push(halo);
     for (const m of meshes) {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (mat.isMeshStandardMaterial && mat.map) this.shade.push({ m: mat, c: mat.color.clone() });
       const im = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, REACH * 2 * 4);
       im.frustumCulled = false; im.matrixAutoUpdate = false; im.renderOrder = m === halo ? 3 : 0;
       this.parts.push(im); this.group.add(im);
     }
+  }
+
+  /** Darker lining for a ride, when the bright saloon light would otherwise wash it out. */
+  dim(k: number) {
+    this.k += (k - this.k) * 0.06;
+    for (const s of this.shade) s.m.color.copy(s.c).multiplyScalar(this.k);
   }
 
   /** Track centres in world space. side is the direction of the track wall. */

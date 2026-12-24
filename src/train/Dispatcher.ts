@@ -69,7 +69,7 @@ export class Dispatcher {
   }
 
   private place(t: Track) {
-    const f = t.floor, v = t.train.group.visible, x = t.train.wx, z = t.train.wz;
+    const f = t.floor, v = t.train.present, x = t.train.wx, z = t.train.wz;
     f.x0 = v ? x - 1.5 : 1e6; f.x1 = v ? x + 1.5 : 1e6; f.z0 = z - 39; f.z1 = z + 39;
     const g = this.station.guards.get(`${t.line}${t.dir}`);
     if (g) g.on = !((t.state === 'open' || t.state === 'closing') && t.train.door > 0.5);
@@ -124,7 +124,11 @@ export class Dispatcher {
             else { tr.setVisible(false); tr.speed = 0; tr.z = START; this.ev.cleared(k); this.set(k, 'away', HEADWAY); }
           }
           break;
-        case 'tunnel': k.t += dt; tr.z += tr.speed * dt; break;
+        case 'tunnel':
+          k.t += dt; tr.z += tr.speed * dt;
+          // The player left by the map: the train goes on without them.
+          if (!this.ev.aboard(k)) { tr.setVisible(false); tr.speed = 0; tr.z = START; this.ev.cleared(k); this.set(k, 'away', HEADWAY); }
+          break;
       }
       tr.update(dt); this.place(k);
     }

@@ -20,6 +20,8 @@ export class Train {
   /** 0 closed, 1 open. */
   door = 0;
   doorTarget = 0;
+  /** The train is on this track right now. group.visible only says whether it is worth drawing. */
+  present = false;
   /** Origin of the track in world space. */
   ox = 0; oy = 0; oz = 0;
   readonly slots: Slot[] = [];
@@ -92,7 +94,7 @@ export class Train {
   toWorld(lx: number, lz: number): [number, number] { return [this.wx + lx * this.dir, this.wz + lz * this.dir]; }
   toLocal(x: number, z: number): [number, number] { return [(x - this.wx) * this.dir, (z - this.wz) * this.dir]; }
   contains(x: number, y: number, z: number, pad = 0): boolean {
-    if (!this.group.visible || Math.abs(y - this.oy) > 1.2) return false;
+    if (!this.present || Math.abs(y - this.oy) > 1.2) return false;
     const [lx, lz] = this.toLocal(x, z);
     return Math.abs(lx) < 1.3 + pad && Math.abs(lz) < TRAIN_HALF;
   }
@@ -123,7 +125,7 @@ export class Train {
     if (this.door !== this.lastDoor) { this.placeLeaves(); this.lastDoor = this.door; for (const q of this.doorBoxes) q.b.on = this.door < 0.55; }
     this.place();
   }
-  setVisible(v: boolean) { this.group.visible = v; for (const r of this.rel) r.b.on = v; if (v) this.lastDoor = -1; }
+  setVisible(v: boolean) { this.present = this.group.visible = v; for (const r of this.rel) r.b.on = v; if (v) this.lastDoor = -1; }
 
   private placeLeaves() {
     const m = new THREE.Matrix4(), t = this.door, e = t * t * (3 - 2 * t);
