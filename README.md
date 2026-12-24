@@ -1,53 +1,60 @@
-# Барнаульское метро
+# Barnaul Metro
 
-Прогулка от первого лица по метро, которого в Барнауле нет. Две линии, десять станций, зимний город наверху. Three.js, без готовых 3D-моделей: геометрия, текстуры и звук создаются кодом.
+A first-person walk through a metro that Barnaul, Russia, does not have. Two lines, ten stations and a winter city above them. Built with Three.js and no ready-made 3D models: geometry, textures and sound are all generated in code.
 
-**[Открыть в браузере](https://maryyywq.github.io/barnaul-metro/)** — нужен компьютер с клавиатурой и мышью.
+**[Open in the browser](https://maryyywq.github.io/barnaul-metro/)** (you need a computer with a keyboard and a mouse). The in-game interface is in Russian.
 
-## Запуск
+## What you can do
+
+- Walk around the street by any station, in daylight, at dusk or at night
+- Go down to the ticket hall and buy a ticket or a transport card from a machine or at the cash desk
+- Tap at the turnstile, which stays shut until you pay
+- Take the escalator, check the countdown board and board a train
+- Sit down, ride through the tunnel, change lines and come out in another part of the city
+
+## Run locally
 
 ```bash
 npm install
-npm run dev      # откройте адрес из терминала
-npm run build    # соберёт один файл dist/index.html
+npm run dev      # open the address shown in the terminal
+npm run build    # bundles everything into dist/index.html
+npm test         # routes, fares and collisions
 ```
 
-`dist/index.html` открывается двойным щелчком, сервер не нужен.
+`dist/index.html` is a single file that opens with a double click, no server needed.
 
-## Линии
+## Lines
 
-- **1, Ленинская:** Речной вокзал, Демидовская площадь, Площадь Советов, Площадь Октября, Трансмаш, Проспект Космонавтов.
-- **2, Павловская:** Площадь Советов, Вокзал, Улица Малахова, Павловский тракт, Власиха.
+- **Line 1, Leninskaya:** Rechnoy Vokzal, Demidovskaya Ploshchad, Ploshchad Sovetov, Ploshchad Oktyabrya, Transmash, Prospekt Kosmonavtov
+- **Line 2, Pavlovskaya:** Ploshchad Sovetov, Vokzal, Ulitsa Malakhova, Pavlovsky Trakt, Vlasikha
 
-Пересадка на «Площади Советов». Проезд стоит 40 ₽.
+Change lines at Ploshchad Sovetov. A ride costs 40 ₽.
 
-## Управление
+## Controls
 
-| Клавиша | Действие |
+| Key | Action |
 | --- | --- |
-| `W` `A` `S` `D`, мышь | идти и смотреть |
-| `Shift` | бежать |
-| `E` или щелчок | действие: автомат, касса, турникет, сесть |
-| `M` | карта, маршрут и быстрое перемещение |
-| `F` | держать в поезде, чтобы ускорить поездку |
-| `T` | день, сумерки, ночь |
-| `Esc` | пауза и настройки |
+| `W` `A` `S` `D`, mouse | walk and look around |
+| `Shift` | run |
+| `E` or click | use a ticket machine, cash desk, turnstile or seat |
+| `M` | map, route planner and fast travel |
+| `F` | hold on a train to speed up the ride |
+| `T` | day, dusk, night |
+| `Esc` | pause and settings |
 
-Если картинка идёт рывками, выберите в паузе графику «Быстрая». Объявления звучат голосом, если в системе есть русский голос, и всегда дублируются текстом.
+If the picture stutters, choose the lowest graphics setting («Быстрая») in the pause menu. Announcements are spoken when the system has a Russian voice and always appear as subtitles.
 
-## Код
+## Code
 
-- `src/data` — линии, станции, маршруты, очертания города
-- `src/gfx` — рендер, свет, материалы, текстуры, вывески
-- `src/world` — залы, эскалаторы, турникеты, вестибюль, тоннели
-- `src/street` — улицы, ориентиры, транспорт, погода
-- `src/train`, `src/people` — поезда по расписанию и пассажиры
-- `src/core`, `src/game`, `src/ui` — игрок, оплата, игровой цикл, звук, интерфейс
+- `src/data`: lines, stations, routes, city outline
+- `src/gfx`: renderer, lighting, materials, textures, signs
+- `src/world`: platform halls, escalators, turnstiles, ticket halls, tunnels
+- `src/street`: streets, landmarks, traffic, weather
+- `src/train`, `src/people`: scheduled trains and passengers
+- `src/core`, `src/game`, `src/ui`: player, payment, game loop, sound, interface
 
-```bash
-npm test         # тесты маршрутов, оплаты и столкновений
-```
+Every push to `main` is tested, built and deployed to GitHub Pages.
 
-## Что придумано, а что нет
+## Fact and fiction
 
-Линии, станции, тариф и оформление вымышлены. Ориентиры стилизованы и не повторяют реальные здания. Положение станций и карта города опираются на данные © участников OpenStreetMap (лицензия ODbL).
+The lines, stations, fare and design are invented. Landmarks are stylised and do not copy the real buildings. Station positions and the city map are based on data © OpenStreetMap contributors, available under the [ODbL](https://www.openstreetmap.org/copyright).
