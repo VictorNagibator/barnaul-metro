@@ -105,7 +105,18 @@ export class Director {
   }
   private nextStroll(a: Agent) {
     // Stay on the same side of the avenue.
-    const w = this.st.street.walk.filter((q) => q[0] * a.p.x > 0), q = pick(this.r, w); a.path = [{ x: q[0] + (this.r() - 0.5) * 2, z: q[1] + (this.r() - 0.5) * 4, r: 1 }]; a.done = () => { a.pause = this.r() < 0.4 ? 3 + this.r() * 8 : 0; a.p.arm = a.pause && this.r() < 0.5 ? 1 : 0; this.nextStroll(a); };
+    const w = this.st.street.walk.filter((q) => q[0] * a.p.x > 0), q = pick(this.r, w), to: Way = { x: q[0] + (this.r() - 0.5) * 2, z: q[1] + (this.r() - 0.5) * 4, r: 1 };
+    a.path = this.around(a.p, to); a.done = () => { a.pause = this.r() < 0.4 ? 3 + this.r() * 8 : 0; a.p.arm = a.pause && this.r() < 0.5 ? 1 : 0; this.nextStroll(a); };
+  }
+
+  /** Walk around the entrance pavilion instead of falling down its stairs. */
+  private around(p: { x: number; z: number }, to: Way): Way[] {
+    const s = Math.sign(p.x) || 1, hits = (a: { x: number; z: number }, b: { x: number; z: number }) => { for (let i = 0; i <= 40; i++) { const x = (a.x + ((b.x - a.x) * i) / 40) * s, z = a.z + ((b.z - a.z) * i) / 40; if (x > 20 && x < 28 && z > -97 && z < -83.5) return true; } return false; };
+    if (!hits(p, to)) return [to];
+    const c: Way[] = [[19.2, -82], [28.8, -82], [19.2, -98], [28.8, -98]].map(([x, z]) => ({ x: x * s, z }));
+    for (const q of c) if (!hits(p, q) && !hits(q, to)) return [q, to];
+    for (const q of c) for (const k of c) if (q !== k && !hits(p, q) && !hits(q, k) && !hits(k, to)) return [q, k, to];
+    return [];
   }
 
   /** Fill an arriving train. */
@@ -180,7 +191,7 @@ export class Director {
       }
       const ul = Math.hypot(ux, uz) || 1; p.x += (ux / ul) * sp * dt; p.z += (uz / ul) * sp * dt;
       if (a.ghost <= 0 && !w.gate && !a.train) this.st.world.resolve(p, 0.2);
-      a.ghost = Math.max(0, a.ghost - dt); a.stuck += dt; if (a.stuck > 1.6) { if (Math.abs(a.last - d) < 0.35) a.ghost = 2.4; a.last = d; a.stuck = 0; }
+      a.ghost = Math.max(0, a.ghost - dt); a.stuck += dt; if (a.stuck > 1.6) { if (Math.abs(a.last - d) < 0.35) { if (a.mode === 'stroll') this.nextStroll(a); else a.ghost = 2.4; } a.last = d; a.stuck = 0; }
       if (g) p.y = damp(p.y, g.y, 14, dt);
       p.walk = damp(p.walk, sp > 0.15 ? 1 : 0, 8, dt); p.phase += dt * sp * 4.3; p.ry = turn(p.ry, Math.atan2(ux, uz), 7 * dt);
     }
