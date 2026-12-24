@@ -97,7 +97,7 @@ export const STATIONS: Record<StationId, StationInfo> = {
   },
   pavlovsky: {
     id: 'pavlovsky', name: 'Павловский тракт', latin: 'Pavlovsky Trakt', lines: [2],
-    geo: [-3.23, 0.06], schema: [260, 440], label: 'b',
+    geo: [-3.23, 0.06], schema: [260, 440], label: 't',
     theme: 'Ночная трасса',
     about: 'Чёрный зал, по которому бегут линии света, как фары на тракте.',
     exits: ['Павловский тракт', 'Улица Попова'],

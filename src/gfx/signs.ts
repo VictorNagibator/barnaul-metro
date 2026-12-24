@@ -164,6 +164,7 @@ export function drawSchema(g: G, W: number, H: number, here: StationId | null) {
     g.fillStyle = '#151c22'; g.font = `${id === here ? 800 : 600} ${24 * k}px ${TEXT}`;
     g.textAlign = st.label === 'r' ? 'left' : 'center'; g.textBaseline = 'middle';
     if (st.label === 'r') g.fillText(st.name, x + 30 * k, y);
+    else if (st.label === 't') g.fillText(st.name, x, y - 32 * k);
     else { const p = st.name.split(' '); p.forEach((t, i) => g.fillText(t, x, y + (40 + i * 27) * k)); }
   }
 }
