@@ -1,15 +1,17 @@
 # Barnaul Metro
 
-A first-person walk through a metro that Barnaul, Russia, does not have. Three lines, fourteen stations and a winter city above them. Built with Three.js. The stations, trains, streets, textures and sound are all generated in code; only the bodies, faces and hair of the passengers come from the free MakeHuman models.
+A first-person walk through a metro that Barnaul, Russia, does not have. Three lines, fifteen stations and a winter city above them. Built with Three.js. The stations, trains, streets, textures and sounds are all generated in code; only the bodies, faces and hair of the passengers come from the free MakeHuman models.
 
 **[Open in the browser](https://maryyywq.github.io/barnaul-metro/)** (you need a computer with a keyboard and a mouse). The in-game interface is in Russian.
 
 ## What you can do
 
 - Walk around the streets by any station, laid out after the real map of the city, in daylight, at dusk or at night
+- Enter each station its own way: by stairs, an escalator, a spiral staircase or a sunken plaza, through a log house, a triumphal arch or a glass wave
+- Walk through underpasses that are a mine, a garden, a mosaic gallery or a pair of moving walkways
 - Go down to the ticket hall and buy a ticket or a transport card from a machine or at the cash desk
 - Tap at the turnstile, which stays shut until you pay
-- Take the escalator, check the countdown board and board a train
+- Go down to platforms that lie from 5.5 to 30 m below the hall, check the countdown board and board a train
 - Sit down, ride through the tunnel, change lines and come out in another part of the city
 - Watch the passengers: they queue for tickets, stand on the right of the escalator, let others off first, hold the rails, chat and run for closing doors
 
@@ -28,7 +30,7 @@ npm test         # routes, fares and collisions
 
 - **Line 1, Leninskaya:** Rechnoy Vokzal, Demidovskaya Ploshchad, Ploshchad Sovetov, Ploshchad Oktyabrya, Transmash, Prospekt Kosmonavtov
 - **Line 2, Pavlovskaya:** Ploshchad Sovetov, Vokzal, Ulitsa Malakhova, Pavlovsky Trakt, Vlasikha
-- **Line 3, Koltsevaya (ring):** Demidovskaya Ploshchad, Pokrovskaya, Ulitsa Malakhova, Yubileyny Park, Potok, Transmash, Izumrudny Park, and round again
+- **Line 3, Koltsevaya (ring):** Demidovskaya Ploshchad, Pokrovskaya, Kutuzovskaya, Ulitsa Malakhova, Yubileyny Park, Potok, Transmash, Izumrudny Park, and round again
 
 Change lines at Ploshchad Sovetov, Demidovskaya Ploshchad, Ulitsa Malakhova and Transmash. A ride costs 40 ₽.
 
@@ -50,8 +52,8 @@ If the picture stutters, choose the lowest graphics setting («Быстрая»)
 
 - `src/data`: lines, stations, routes, city outline, blocks around the stations
 - `src/gfx`: renderer, lighting, materials, textures, signs
-- `src/world`: platform halls, escalators, turnstiles, ticket halls, tunnels
-- `src/street`: streets, landmarks, traffic, weather
+- `src/world`: platform halls, escalators, turnstiles, ticket halls, entrances, passages, tunnels
+- `src/street`: streets, landmarks, entrance pavilions, traffic, weather
 - `src/train`: trains and their timetable
 - `src/people`: passengers, their movements and habits; the baked models are in `src/data/people`
 - `src/core`, `src/game`, `src/ui`: player, payment, game loop, sound, interface
@@ -62,7 +64,7 @@ Every push to `main` is tested, built and deployed to GitHub Pages.
 
 ## Fact and fiction
 
-The lines, stations, fare and design are invented. The streets around the stations follow the real ones, simplified and slightly moved apart to make room for the entrances. Landmarks are modelled by eye and are not exact copies. Station positions, the city map, building outlines, roads and tram tracks are based on data © OpenStreetMap contributors, available under the [ODbL](https://www.openstreetmap.org/copyright).
+The lines, stations, fare and design are invented. The streets around the stations follow the real ones, simplified and slightly moved apart to make room for the entrances. Landmarks are modelled by eye and are not exact copies, and Tram Depot No. 1 stands closer to the tram loop than it does in reality. Station positions, the city map, building outlines, roads and tram tracks are based on data © OpenStreetMap contributors, available under the [ODbL](https://www.openstreetmap.org/copyright).
 
 ## Credits
 
