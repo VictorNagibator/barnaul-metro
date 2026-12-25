@@ -362,7 +362,7 @@ export class Game implements Host {
     // Things that move
     if (vest) st.escalators.update(this.time);
     if (hallsOn) for (const f of hall.tick) f(this.time, dt);
-    if (street) st.street.update(this.time, dt, cam.position, p.x, p.z);
+    if (street) st.street.update(this.time, dt, cam, p.x, p.z);
     this.crowd.update(cam, dt, this.R.mirrorY);
     // Sound
     let near = r; if (!near) { let bd = 1e9; for (const t of this.dispatcher.tracks) if (t.train.present) { const d = this.trackDist(t); if (d < bd) { bd = d; near = t; } } }

@@ -11,7 +11,7 @@ import { GROUND, STAIR } from '../world/layout';
 import { setWindowGlow, type FacadeStyle } from './facades';
 import { izba, raise, type Look } from './blocks';
 import { frame, inside, place, type Block, type BlockKind, type Place } from './places';
-import { Sky, Snowfall, plantTrees, smoke, snowRidge, type TreeKind } from './nature';
+import { Forest, Sky, Snowfall, smoke, snowRidge, type TreeKind } from './nature';
 import { Traffic, lengthOf, parkedCars } from './Traffic';
 import { PLANS } from './landmarks';
 import type { Rig } from '../gfx/LightRig';
@@ -90,6 +90,7 @@ export class Street {
   traffic!: Traffic;
   tick: ((t: number, dt: number) => void)[] = [];
   walk: P2[] = [];
+  private forest!: Forest;
   time: DayTime = 'dusk';
   spawn: [number, number, number, number] = [17.8, -56, 30, -86];
   /** Coffee kiosk by the main exit, if the plan has room for it. */
@@ -222,7 +223,7 @@ export class Street {
       for (const s of [1, -1]) for (let x = 32; x < (s > 0 ? LR : LL); x += 8) if (free(s * (x + 4), z, 4)) b.at(s * (x + 4), 0, z, Math.PI / 2, () => snowRidge(b, snow, 0, -4.2, 4.2, 2.6, 0.9, G, r));
     }
 
-    plantTrees(g, trees, r);
+    this.forest = new Forest(g, trees, r);
     b.build(g, { cast: true, receive: true });
     if (cars.length) g.add(parkedCars(cars, r));
     await breathe();
@@ -322,7 +323,8 @@ export class Street {
     return { ...p.rig, rects: [noRect(), noRect()], points: [pt(0), pt(1)] };
   }
 
-  update(t: number, dt: number, cam: THREE.Vector3, px: number, pz: number) {
+  update(t: number, dt: number, camera: THREE.PerspectiveCamera, px: number, pz: number) {
+    const cam = camera.position; this.forest.update(camera);
     this.su.t.value = t; this.sky.m.uniforms.t.value = t; this.sky.mesh.position.copy(cam);
     this.snow.update(t, cam, this.snowColor);
     this.traffic.update(dt, px, pz, Math.abs(pz + 60) < 5 && Math.abs(px) < 15);
