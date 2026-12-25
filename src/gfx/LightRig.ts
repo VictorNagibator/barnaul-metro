@@ -2,6 +2,14 @@
 import * as THREE from 'three';
 import { lerp } from '../core/math';
 
+// The number of lights never changes, so most places have some that are switched off. Skip their work in the shader:
+// area lights and shadow lookups cost a lot per pixel even at zero brightness.
+const lit = (c: string) => `${c}.r + ${c}.g + ${c}.b > 0.0`, KEY = 'lights_fragment_begin';
+if (!THREE.ShaderChunk[KEY].includes('LightRig')) THREE.ShaderChunk[KEY] = '// LightRig\n' + THREE.ShaderChunk[KEY]
+  .replace(/getDirectionalLightInfo\( directionalLight, directLight \);/g, (s) => `${s}\n\t\tdirectLight.visible = ${lit('directLight.color')};`)
+  .replace(/RE_Direct\( directLight,/g, 'if ( directLight.visible ) RE_Direct( directLight,')
+  .replace(/RE_Direct_RectArea\( rectAreaLight,/g, `if ( ${lit('rectAreaLight.color')} ) RE_Direct_RectArea( rectAreaLight,`);
+
 export interface RectSpec { x: number; y: number; z: number; w: number; l: number; color: number; k: number }
 export interface PointSpec { x: number; y: number; z: number; color: number; k: number; dist: number }
 export interface Rig {
