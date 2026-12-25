@@ -78,6 +78,7 @@ export class Game implements Host {
     this.R.gl.shadowMap.autoUpdate = false;
     ui.progress(0.08, 'Полируем мрамор и гранит');
     await warmSurfaces((k) => ui.progress(0.08 + k * 0.34, 'Полируем мрамор и гранит'), frame);
+    ui.progress(0.43, 'Собираем пассажиров'); await frame(); await this.crowd.load();
     ui.progress(0.44, 'Выводим поезда из депо'); await frame();
     for (const t of this.dispatcher.trains()) { this.scene.add(t.group); await frame(); }
     this.tunnels = new Tunnels(); this.tunnels.group.traverse((o) => o.layers.set(1)); this.scene.add(this.tunnels.group, this.crowd.group);
@@ -275,7 +276,7 @@ export class Game implements Host {
   }
   /** Menu backdrop: a slow look around the square. */
   private idle(dt: number) {
-    this.time += dt; if (!this.station) return;
+    this.time += dt; this.director.clock = this.time; if (!this.station) return;
     this.dispatcher.update(dt); this.station.gates.update(dt); this.director.update(dt, this.dispatcher.tracks, 999, 0, 0);
     const a = this.time * 0.05, c = this.R.camera, p = this.player; p.x = 30 + Math.sin(a) * 6; p.z = -66 + Math.cos(a) * 5; p.y = GROUND; c.rotation.order = 'YXZ';
     c.position.set(p.x, GROUND + 6.4, p.z); c.rotation.set(0.04, -0.75 + Math.sin(a * 0.9) * 0.5, 0);
@@ -283,7 +284,7 @@ export class Game implements Host {
 
   step(dt: number) {
     const p = this.player, st = this.station!; if (dt <= 0) return;
-    this.time += dt; this.ui.tick(dt); this.coffee = Math.max(0, this.coffee - dt);
+    this.time += dt; this.director.clock = this.time; this.ui.tick(dt); this.coffee = Math.max(0, this.coffee - dt);
     // F speeds the ride up; physics keeps small steps.
     const fast = this.riding && this.riding.state !== 'open' && p.keys.has('KeyF'), n = fast ? 5 : 1; this.hot = fast ? 1 : 0;
     for (let i = 0; i < n; i++) this.ride(dt);
@@ -362,7 +363,7 @@ export class Game implements Host {
     if (vest) st.escalators.update(this.time);
     if (hallsOn) for (const f of hall.tick) f(this.time, dt);
     if (street) st.street.update(this.time, dt, cam.position, p.x, p.z);
-    this.crowd.update(cam.position.y);
+    this.crowd.update(cam, dt, this.R.mirrorY);
     // Sound
     let near = r; if (!near) { let bd = 1e9; for (const t of this.dispatcher.tracks) if (t.train.present) { const d = this.trackDist(t); if (d < bd) { bd = d; near = t; } } }
     this.vis.d = near ? this.trackDist(near) : 999; this.vis.speed = near ? near.train.speed : 0;

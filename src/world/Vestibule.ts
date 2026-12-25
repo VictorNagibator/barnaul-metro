@@ -18,6 +18,13 @@ export function stairY(z: number): number {
   if (d < f * 2 + 1.3) return RISE + 2.7 + (2.7 * (d - f - 1.3)) / f; return GROUND;
 }
 
+/** Top of the tread at z on the street stairs, for feet. */
+export function treadY(_: number, z: number): number {
+  const f = 5.58, d = z - STAIR.z0, n = (q: number) => 0.15 * Math.min(18, Math.floor(q / 0.31) + 1);
+  if (d <= 0) return RISE; if (d < f) return RISE + n(d); if (d < f + 1.3) return RISE + 2.7;
+  return d < f * 2 + 1.3 ? RISE + 2.7 + n(d - f - 1.3) : GROUND;
+}
+
 /** Everything a station needs to dress its ticket hall. Heights are world heights: Y is the floor, T the ceiling. */
 export interface Vest {
   b: Builder; world: World; info: StationInfo; L: Layout; look: VestLook; r: () => number;

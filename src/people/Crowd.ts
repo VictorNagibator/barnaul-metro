@@ -1,244 +1,214 @@
-/** Instanced low-poly people. Limbs are animated in the vertex shader, so the whole crowd is a few draw calls. */
+/** Draws the passengers. Bone matrices and colours sit in two textures, so a whole crowd is a few dozen draw calls. */
 import * as THREE from 'three';
 import { glowTexture } from '../gfx/textures';
 import { pick, type Rng } from '../core/math';
+import { BONES, Opt, loadCast, type Cast, type Model } from './Model';
+import { Act, Rig, type Posed } from './Pose';
 
-const CAP = 48;
-type P2 = [number, number];
+const CAP = 224;
+/** Palette columns: colours of the parts, then per-person numbers. */
+const enum Col { Skin, Coat, Pants, Shoes, Hat, Accent, Hair, Trim, Hand, Dark, Shirt, Iris, Bag, State, Width = 16 }
 
-/** Body part ids understood by the shader. */
-const enum Part { Torso, ThighL, ShinL, ThighR, ShinR, ArmL, ForeL, ArmR, ForeR, Skirt, Head }
-/** Colour slots. */
-const enum Slot { Skin, Coat, Pants, Dark, Hat, Accent, Hair }
-
-class Body {
-  pos: number[] = []; nor: number[] = []; tag: number[] = []; idx: number[] = [];
-  add(g: THREE.BufferGeometry, part: Part, slot: Slot, m: THREE.Matrix4) {
-    const base = this.pos.length / 3, p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m);
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p as THREE.BufferAttribute, i).applyMatrix4(m); this.pos.push(v.x, v.y, v.z);
-      v.fromBufferAttribute(n as THREE.BufferAttribute, i).applyMatrix3(nm).normalize(); this.nor.push(v.x, v.y, v.z);
-      this.tag.push(part, slot);
-    }
-    const ix = g.index!;
-    for (let i = 0; i < ix.count; i++) this.idx.push(base + ix.getX(i));
-    g.dispose();
-  }
-  lathe(pts: P2[], sx: number, sz: number, part: Part, slot: Slot, x = 0, y = 0, z = 0, seg = 14) {
-    this.add(new THREE.LatheGeometry(pts.map((q) => new THREE.Vector2(q[0], q[1])), seg), part, slot, new THREE.Matrix4().makeScale(sx, 1, sz).setPosition(x, y, z));
-  }
-  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, part: Part, slot: Slot, seg = 12) {
-    this.add(new THREE.SphereGeometry(1, seg, Math.max(5, seg - 4)), part, slot, new THREE.Matrix4().makeScale(rx, ry, rz).setPosition(x, y, z));
-  }
-  limb(x: number, y0: number, y1: number, r0: number, r1: number, part: Part, slot: Slot, z = 0) {
-    this.add(new THREE.CapsuleGeometry(1, 1, 3, 9), part, slot, new THREE.Matrix4().makeScale((r0 + r1) / 2, (y1 - y0) / 3 + r0 * 0.35, (r0 + r1) / 2).setPosition(x, (y0 + y1) / 2, z));
-  }
-  geometry() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('aTag', new THREE.Float32BufferAttribute(this.tag, 2));
-    g.setIndex(this.idx);
-    return g;
-  }
+export interface Person extends Posed {
+  id: number; rig: Rig; alive: boolean; shadow: boolean;
+  /** Bits of Opt that are worn right now; the phone follows the activity. */
+  worn: number;
+  lag: number;
 }
 
-/** Quilted jacket silhouette: rings between y0 and y1 with radius given by f(t). */
-const quilt = (y0: number, y1: number, rings: number, f: (t: number) => number, puff: number): P2[] => {
-  const out: P2[] = [[0.02, y0]];
-  const n = rings * 4;
-  for (let i = 0; i <= n; i++) { const t = i / n; out.push([f(t) - puff + puff * Math.abs(Math.sin(t * rings * Math.PI)), y0 + (y1 - y0) * t]); }
-  out.push([0.02, y1 + 0.01]);
-  return out;
-};
-
-type Kind = 0 | 1 | 2 | 3;
-function buildBody(kind: Kind): THREE.BufferGeometry {
-  const b = new Body();
-  const w = kind === 1 || kind === 3 ? 0.92 : 1;
-  for (const s of [-1, 1] as const) {
-    const th = s < 0 ? Part.ThighL : Part.ThighR, sh = s < 0 ? Part.ShinL : Part.ShinR, au = s < 0 ? Part.ArmL : Part.ArmR, af = s < 0 ? Part.ForeL : Part.ForeR;
-    const x = s * 0.095 * w;
-    b.limb(x, 0.46, 0.96, 0.088 * w, 0.078 * w, th, Slot.Pants);
-    b.limb(x, 0.1, 0.53, 0.07 * w, 0.062 * w, sh, Slot.Pants);
-    if (kind === 1) b.limb(x, 0.06, 0.4, 0.078, 0.072, sh, Slot.Dark);
-    else b.limb(x, 0.06, 0.24, 0.074, 0.074, sh, Slot.Dark);
-    b.ball(x, 0.055, 0.045, 0.062, 0.055, 0.135, sh, Slot.Dark);
-    const ax = s * 0.245 * w;
-    b.limb(ax, 1.1, 1.43, 0.072 * w, 0.064 * w, au, Slot.Coat);
-    b.limb(ax, 0.84, 1.15, 0.062 * w, 0.056 * w, af, Slot.Coat);
-    b.ball(ax, 0.8, 0.01, 0.042, 0.062, 0.046, af, kind === 1 ? Slot.Accent : Slot.Dark, 8);
-    b.ball(s * 0.2 * w, 1.4, 0, 0.085, 0.08, 0.09, Part.Torso, Slot.Coat, 10);
+const VERT = `
+attribute vec4 aBone, aWeight, aTag; attribute vec3 aBlink, aTalk; attribute float iId;
+uniform highp sampler2D uPose, uPal;
+varying vec3 vCol; varying vec2 vCloth; flat varying vec2 vMat;
+void person(out vec3 p, out vec3 n) {
+  int id = int(iId + 0.5); vec4 st = texelFetch(uPal, ivec2(${Col.State}, id), 0);
+  vec4 a = vec4(0.0), b = vec4(0.0), c = vec4(0.0); float sum = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float w = aWeight[k]; if (w < 0.004) continue; sum += w; int x = int(aBone[k] + 0.5) * 3;
+    a += texelFetch(uPose, ivec2(x, id), 0) * w; b += texelFetch(uPose, ivec2(x + 1, id), 0) * w; c += texelFetch(uPose, ivec2(x + 2, id), 0) * w;
   }
-  // Coat
-  if (kind === 1) {
-    b.lathe(quilt(0.92, 1.47, 6, (t) => 0.175 + 0.025 * Math.sin(t * 3.1) - t * t * 0.045, 0.012), 1.08, 0.76, Part.Torso, Slot.Coat);
-    b.lathe([[0.17, 0.95], [0.19, 0.8], [0.215, 0.55], [0.22, 0.48], [0.2, 0.48]], 1.05, 0.82, Part.Skirt, Slot.Coat);
-    b.lathe([[0.17, 0.985], [0.186, 0.97], [0.186, 0.94], [0.17, 0.925]], 1.1, 0.8, Part.Torso, Slot.Dark);
-  } else if (kind === 2) {
-    b.lathe([[0.02, 0.86], [0.195, 0.86], [0.2, 1.0], [0.205, 1.2], [0.2, 1.36], [0.13, 1.47], [0.02, 1.48]], 1.12, 0.74, Part.Torso, Slot.Coat);
-    b.lathe([[0.19, 0.9], [0.2, 0.75], [0.205, 0.62], [0.19, 0.62]], 1.12, 0.76, Part.Skirt, Slot.Coat);
-  } else b.lathe(quilt(0.8, 1.47, 7, (t) => 0.2 + 0.02 * Math.sin(t * 3.1) - t * t * 0.05, 0.016), 1.12, 0.84, Part.Torso, Slot.Coat);
-  // Scarf, neck, head
-  b.ball(0, 1.49, 0.01, 0.105, 0.05, 0.1, Part.Torso, Slot.Accent, 12);
-  if (kind !== 0) b.add(new THREE.BoxGeometry(0.085, 0.3, 0.035), Part.Torso, Slot.Accent, new THREE.Matrix4().makeRotationZ(0.06).setPosition(0.05, 1.32, 0.15));
-  b.limb(0, 1.46, 1.56, 0.052, 0.052, Part.Head, Slot.Skin);
-  b.ball(0, 1.63, 0.012, 0.086, 0.112, 0.096, Part.Head, Slot.Skin, 16);
-  b.ball(0, 1.615, 0.108, 0.014, 0.022, 0.018, Part.Head, Slot.Skin, 7);
-  for (const s of [-1, 1]) {
-    b.ball(s * 0.033, 1.64, 0.096, 0.009, 0.011, 0.008, Part.Head, Slot.Dark, 6);
-    b.ball(s * 0.087, 1.625, 0.005, 0.014, 0.026, 0.018, Part.Head, Slot.Skin, 7);
-  }
-  if (kind === 0) { // knitted hat
-    b.lathe([[0.1, 1.645], [0.107, 1.66], [0.107, 1.7], [0.098, 1.71], [0.092, 1.75], [0.065, 1.79], [0.0, 1.805]], 0.94, 1.03, Part.Head, Slot.Hat);
-    b.ball(0, 1.82, 0, 0.034, 0.034, 0.034, Part.Head, Slot.Accent, 8);
-  } else if (kind === 1) { // hair and beret
-    b.ball(0, 1.64, -0.022, 0.101, 0.118, 0.098, Part.Head, Slot.Hair, 14);
-    b.ball(0, 1.52, -0.06, 0.085, 0.11, 0.05, Part.Head, Slot.Hair, 10);
-    b.ball(0.012, 1.735, -0.012, 0.118, 0.045, 0.118, Part.Head, Slot.Hat, 14);
-  } else if (kind === 2) { // ushanka
-    b.lathe([[0.112, 1.66], [0.122, 1.68], [0.122, 1.73], [0.11, 1.75], [0.1, 1.79], [0.05, 1.81], [0, 1.812]], 0.95, 1.05, Part.Head, Slot.Hat);
-    for (const s of [-1, 1]) b.ball(s * 0.095, 1.62, -0.005, 0.022, 0.065, 0.045, Part.Head, Slot.Hat, 8);
-  } else { // hood and backpack
-    b.ball(0, 1.645, -0.025, 0.118, 0.135, 0.108, Part.Head, Slot.Coat, 14);
-    b.add(new THREE.CapsuleGeometry(0.12, 0.2, 4, 10), Part.Torso, Slot.Accent, new THREE.Matrix4().makeScale(1.1, 1, 0.7).setPosition(0, 1.18, -0.24));
-    b.add(new THREE.BoxGeometry(0.2, 0.14, 0.05), Part.Torso, Slot.Dark, new THREE.Matrix4().setPosition(0, 1.1, -0.325));
-  }
-  if (kind === 1) { // handbag
-    b.add(new THREE.BoxGeometry(0.07, 0.2, 0.26), Part.Torso, Slot.Accent, new THREE.Matrix4().setPosition(0.3, 0.84, 0));
-  }
-  return b.geometry();
-}
-
-const POSE = `
-attribute vec2 aTag; attribute vec4 iPose; attribute vec3 iCoat, iPants, iHat, iAccent, iSkin; varying vec3 vPerson;
-void rx(inout vec3 p, inout vec3 n, float y, float z, float a) {
-  float c = cos(a), s = sin(a); vec2 q = p.yz - vec2(y, z);
-  p.yz = vec2(q.x * c + q.y * s, -q.x * s + q.y * c) + vec2(y, z);
-  n.yz = vec2(n.y * c + n.z * s, -n.y * s + n.z * c);
-}
-void personPose(inout vec3 p, inout vec3 n) {
-  float ph = iPose.x, wk = iPose.y, st = iPose.z, ar = iPose.w, t = aTag.x;
-  float side = (t < 2.5 || (t > 4.5 && t < 6.5)) ? 1.0 : -1.0;
-  float sw = sin(ph) * side;
-  if (t > 0.5 && t < 4.5) {
-    float kn = wk * 0.85 * max(0.0, cos(ph) * side + 0.15) + st * 1.5;
-    if (t == 2.0 || t == 4.0) rx(p, n, 0.5, 0.0, -kn);
-    rx(p, n, 0.92, 0.0, wk * 0.5 * sw + wk * 0.08 + st * 1.5);
-  } else if (t > 4.5 && t < 8.5) {
-    bool act = ar > 0.5 && t > 6.5;
-    float up = -wk * 0.5 * sw + st * 0.4, fo = 0.18 + wk * 0.35 + st * 0.85;
-    if (act) { up = ar > 1.5 ? 2.75 : 0.55; fo = ar > 1.5 ? 0.35 : 1.75; }
-    if (t == 6.0 || t == 8.0) rx(p, n, 1.12, 0.0, fo);
-    rx(p, n, 1.4, 0.0, up);
-  } else if (t == 9.0) {
-    p.z += wk * 0.05 * sin(ph * 2.0) * (0.92 - p.y);
-    rx(p, n, 0.92, 0.0, st * 1.38);
-    p.y += st * max(0.0, p.z) * 0.06;
-  } else if (t == 10.0) {
-    if (ar > 0.5 && ar < 1.5) rx(p, n, 1.5, 0.0, 0.32);
-  }
-  p.y += -st * 0.42 + wk * 0.022 * (cos(ph * 2.0) - 1.0);
+  // Rounded weights do not add up to one exactly, which would show far from the origin.
+  a /= sum; b /= sum; c /= sum;
+  vec4 q = vec4(position + aBlink * (127.0 / 8000.0) * st.y + aTalk * (127.0 / 5000.0) * st.z, 1.0);
+  p = vec3(dot(a, q), dot(b, q), dot(c, q)); n = vec3(dot(a.xyz, normal), dot(b.xyz, normal), dot(c.xyz, normal));
+  int opt = int(aTag.z + 0.5);
+  // Pieces that are not worn collapse into a point.
+  if (opt > 0 && ((int(st.x + 0.5) >> opt) & 1) == 0) p = vec3(0.0, -900.0, 0.0);
+  vec4 col = texelFetch(uPal, ivec2(int(aTag.x + 0.5), id), 0);
+  vCol = col.rgb; vCloth = uv; vMat = vec2(aTag.y, aTag.x == ${Col.Hand}.0 ? col.a : aTag.x == ${Col.Coat}.0 ? st.w : 0.0);
 }`;
 
-export interface Person {
-  x: number; y: number; z: number; ry: number;
-  phase: number; walk: number; sit: number;
-  /** 0 arms free, 1 looks at a phone, 2 holds a strap. */
-  arm: number;
-  scale: number; shadow: boolean; alive: boolean;
-  kind: Kind; slot: number;
+/** Fabric relief and colour by material id; keep the ids in step with tools/people/garments.py. */
+const FRAG = `
+uniform sampler2D uSkins; varying vec3 vCol; varying vec2 vCloth; flat varying vec2 vMat;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + 1.0), f.x), f.y); }
+int pMat; float pRough, pSkin; vec3 pGlow;
+float seen(float size) { vec2 f = fwidth(vCloth); return 1.0 - smoothstep(size * 0.25, size * 0.7, max(f.x, f.y)); }
+float soft(float x) { return sqrt(x * x + 0.012); }
+/** Height of the cloth, metres. */
+float relief(vec2 q) {
+  if (pMat == 2) { float v = q.y / 0.078, s = abs(sin(3.14159 * v)); return 0.011 * pow(s, 0.45) + 0.0022 * vn(vec2(q.x * 46.0, floor(v) * 7.0 + q.y * 9.0)) * (1.0 - s * 0.6); }
+  if (pMat == 3) return 0.0007 * vn(q * 420.0) * seen(0.0024) + 0.007 * soft(vn(q * vec2(6.0, 9.0) + q.yx * 3.0) - 0.5);
+  if (pMat == 4) return 0.008 * soft(vn(q * vec2(8.0, 14.0) + q.yx * 5.0) - 0.5) + 0.0003 * sin((q.x + q.y) * 2600.0) * seen(0.0024);
+  if (pMat == 5) return 0.0008 * vn(q * 34.0);
+  if (pMat == 6) return 0.0016 * abs(sin(q.x * 3.14159 / 0.0085)) * seen(0.0085) + 0.0008 * sin(q.y * 6.28318 / 0.006) * seen(0.006);
+  if (pMat == 7) return 0.006 * vn(q * vec2(260.0, 150.0)) * seen(0.0045) + 0.006 * vn(q * 60.0);
+  if (pMat == 8) return 0.009 * soft(vn(q * vec2(7.0, 10.0) + q.yx * 3.0) - 0.5) + 0.0035 * vn(q * vec2(16.0, 25.0));
+  return 0.0;
 }
+vec3 paint(vec3 c) {
+  pMat = int(vMat.x + 0.5); pRough = 0.85; pSkin = 0.0; pGlow = vec3(0.0); vec2 q = vCloth;
+  if (pMat == 0) { if (vMat.y > 0.5) { pRough = 0.7; return c; } pRough = 0.52; pSkin = 1.0; return texture2D(uSkins, q).rgb * c; }
+  if (pMat == 1) {
+    float r = length(q), i = smoothstep(0.42, 0.38, r); vec3 w = mix(vec3(0.62, 0.56, 0.53), vec3(0.5, 0.32, 0.28), smoothstep(0.5, 1.0, r));
+    vec3 e = c * (0.55 + 0.9 * vn(vec2(atan(q.x, q.y) * 9.0, r * 9.0))) * mix(1.0, 0.25, smoothstep(0.3, 0.4, r)); e = mix(vec3(0.004), e, smoothstep(0.13, 0.17, r));
+    pRough = 0.08; return mix(w, e, i) * mix(1.0, 0.42, smoothstep(0.1, 0.5, q.y));
+  }
+  bool front = abs(q.x) < 0.6 && vMat.y > 0.0; float ax = abs(q.x);
+  if (pMat == 2) { float s = abs(sin(3.14159 * q.y / 0.078)); pRough = 0.42; c *= mix(0.62, 1.0, smoothstep(0.0, 0.35, s)); }
+  else if (pMat == 3) { pRough = 0.95; c *= 0.86 + 0.28 * vn(q * 300.0) * seen(0.003) + 0.1 * vn(q * 60.0); }
+  else if (pMat == 4) { pRough = 0.88; c *= 0.88 + 0.24 * vn(q * vec2(9.0, 5.0)); }
+  else if (pMat == 5) { pRough = 0.45; c *= 0.93 + 0.14 * vn(q * 30.0); }
+  else if (pMat == 6) { pRough = 0.95; c *= mix(1.0, 0.66 + 0.5 * abs(sin(q.x * 3.14159 / 0.0085)), seen(0.0085)); }
+  else if (pMat == 7) { pRough = 1.0; c *= 0.6 + 0.8 * vn(q * vec2(300.0, 90.0)); }
+  else if (pMat == 8) { pRough = 0.6; c *= 0.93 + 0.14 * vn(q * 24.0); }
+  else if (pMat == 9) pRough = 0.3;
+  else if (pMat == 10) { pRough = 0.2; vec2 g = floor(q * vec2(1.0, 7.0)); float row = h21(g + floor(vMat.y)); pGlow = mix(vec3(0.55, 0.62, 0.72), vec3(0.12, 0.3, 0.6) * (0.5 + row), step(0.12, fract(q.y * 7.0)) * step(0.1, q.x) * step(q.x, 0.35 + 0.55 * row)) * 1.3; return vec3(0.0); }
+  else if (pMat == 11) return vec3(0.03, 0.008, 0.008);
+  if (front) {
+    // Opening of the coat: a zip or a row of buttons, pockets, and the shirt under a uniform.
+    float k = vMat.y, d = smoothstep(0.0045, 0.002, ax);
+    if (k < 1.5) c = mix(c, c * 0.25 + 0.02, d);
+    else if (k < 2.5) { float b = length(vec2(q.x - 0.028, mod(q.y, 0.115) - 0.06)); c = mix(c, c * 0.3, smoothstep(0.0022, 0.0008, abs(q.x + 0.004)) * step(0.2, q.y)); c = mix(c, vec3(0.02), smoothstep(0.0125, 0.0105, b) * step(0.25, q.y)); float v = (0.25 - q.y) * 0.4, in_ = (0.2 - q.y) * 0.17; if (q.y < 0.25) { c *= 1.0 - 0.6 * smoothstep(0.006, 0.0, abs(ax - v)); c *= 1.0 - 0.45 * smoothstep(0.004, 0.0, abs(q.y - 0.09 - ax * 0.35)) * step(v * 0.55, ax) * step(ax, v); if (ax < in_) c *= 0.3; } }
+    else { float v = (0.25 - q.y) * 0.34; if (ax < v) { c = vec3(0.72, 0.74, 0.77) * (0.9 + 0.1 * vn(q * 90.0)); if (ax < 0.016 + q.y * 0.05) c = vec3(0.34, 0.02, 0.03); } else { c *= 1.0 - 0.5 * smoothstep(0.004, 0.001, ax - v); float b = length(vec2(q.x - 0.012, mod(q.y, 0.1) - 0.05)); c = mix(c, vec3(0.5, 0.38, 0.12), smoothstep(0.009, 0.007, b) * step(0.25, q.y)); } }
+    vec2 p = vec2(ax - 0.17 - (q.y - 0.47) * 0.25, q.y - 0.47); if (k < 2.9) c *= 1.0 - 0.55 * smoothstep(0.004, 0.0015, abs(p.x)) * step(abs(p.y), 0.075);
+  }
+  return c;
+}`;
 
-const COATS = [0x1f2a38, 0x2f3b2f, 0x5a2a2c, 0x7d5a38, 0x22252a, 0x6b7681, 0xa07f45, 0x2f4d68, 0x6d3a4a, 0xc9c5bb, 0x3c5a57, 0x94523a, 0x33363c, 0x4a4f58, 0x1a1d24]; 
-const PANTS = [0x1b1e24, 0x24324a, 0x3a3733, 0x15171b, 0x2f3d55];
-const HATS = [0xb23a2e, 0xe0dccf, 0x2a4d7a, 0x24272c, 0xd3a23a, 0x4d6b50, 0x7d5236];
-const ACCENTS = [0xc9402f, 0xe8e2d2, 0x3a6ea5, 0xd9a13b, 0x5b7f5a, 0x8a4b77];
-const SKINS = [0xe8b896, 0xdca683, 0xf0c7a6, 0xcf9a78];
+const BUMP = `
+if (pMat > 1 && pMat < 9) {
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); float h = relief(vCloth), hx = dFdx(h), hy = dFdy(h);
+  float lim = 1.4 * max(length(dx), length(dy)); hx = clamp(hx, -lim, lim); hy = clamp(hy, -lim, lim);
+  vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1);
+  normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));
+}`;
+
+// Everyday winter colours: mostly dark, a few bright ones.
+const COATS = [0x15181d, 0x1c2430, 0x23282b, 0x2b2f33, 0x1a2436, 0x31362c, 0x3a2a22, 0x4a1d22, 0x223b34, 0x5b5248, 0x6e6a62, 0x2c3c52];
+const BRIGHT = [0x7a3030, 0x4a6478, 0x9a804e, 0x7d8a82, 0xa9a49a, 0x86646e, 0x4f6a5e, 0xb8b4aa, 0x625670];
+const PANTS = [0x14161a, 0x1a2230, 0x23303f, 0x2a2724, 0x101114, 0x2c3a4e];
+const HATS = [0x17191d, 0x5c1e1e, 0xb8b2a6, 0x27394f, 0x3a3f44, 0x9a7a3c, 0x40513f, 0x6d5a4a];
+const ACCENTS = [0x6e2c2c, 0xb3aa98, 0x3a4c60, 0x8a7246, 0x46604a, 0x5e3a56, 0x2a2d33, 0x9aa3a8];
+const FURS = [0x2a1d14, 0x4a3524, 0x6d5136, 0x17120f, 0x8f7a60, 0x77716a], HAIRS = [0x1a120d, 0x2c1c12, 0x432a18, 0x5e3d22, 0x7d5a34, 0xa88756, 0x120e0c], GREY = [0x6f6c68, 0x86837e, 0x55524e, 0x98948e];
+const BAGS = [0x17181b, 0x33241b, 0x4a2320, 0x22303f, 0x5a4a38, 0x2e3a2e, 0x6b2430], IRIS = [0x3d2614, 0x2a180d, 0x4a5a63, 0x5d7380, 0x4f5a3a, 0x31424f];
+const BLUE = 0x1c2f52;
 
 export class Crowd {
   readonly group = new THREE.Group();
-  private meshes: THREE.InstancedMesh[] = [];
-  private pose: THREE.InstancedBufferAttribute[] = [];
-  private cols: THREE.InstancedBufferAttribute[][] = [];
-  private free: number[][] = [];
-  private shadows: THREE.InstancedMesh;
   readonly people = new Set<Person>();
+  /** Distance up to which people are drawn in full detail. */
+  detail = 9;
+  private cast!: Cast;
+  private free = Array.from({ length: CAP }, (_, i) => CAP - 1 - i);
+  private pose = new Float32Array(CAP * BONES * 12); private pal = new Float32Array(CAP * Col.Width * 4);
+  private poseT = new THREE.DataTexture(this.pose, BONES * 3, CAP, THREE.RGBAFormat, THREE.FloatType);
+  private palT = new THREE.DataTexture(this.pal, Col.Width, CAP, THREE.RGBAFormat, THREE.FloatType);
+  private sets = new Map<Model, { near: Lot; hair: Lot | null; far: Lot }>();
+  private shadows!: THREE.InstancedMesh;
+  private usual: Model[] = [];
 
-  constructor() {
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.88 });
-    mat.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + POSE)
-        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-vec3 pPos = position; personPose(pPos, objectNormal);
-float sl = aTag.y; vPerson = sl < 0.5 ? iSkin : sl < 1.5 ? iCoat : sl < 2.5 ? iPants : sl < 3.5 ? vec3(0.018) : sl < 4.5 ? iHat : sl < 5.5 ? iAccent : iSkin * vec3(0.16, 0.1, 0.07);`)
-        .replace('#include <begin_vertex>', 'vec3 transformed = pPos;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPerson;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vPerson;');
-    };
-    for (let k = 0; k < 4; k++) {
-      const g = buildBody(k as Kind), m = new THREE.InstancedMesh(g, mat, CAP);
-      const pose = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4);
-      pose.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iPose', pose);
-      const cols = ['iCoat', 'iPants', 'iHat', 'iAccent', 'iSkin'].map((n) => {
-        const a = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3); g.setAttribute(n, a); return a;
-      });
-      m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.matrixAutoUpdate = false;
-      this.meshes.push(m); this.pose.push(pose); this.cols.push(cols);
-      this.free.push(Array.from({ length: CAP }, (_, i) => CAP - 1 - i));
-      this.group.add(m);
+  /** Reads the baked people; call once before anybody is spawned. */
+  async load(): Promise<void> {
+    this.cast = await loadCast();
+    const uniforms = { uPose: { value: this.poseT }, uPal: { value: this.palT }, uSkins: { value: this.cast.skins } };
+    const body = new THREE.MeshStandardMaterial({ roughness: 1 }), hair = new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide, alphaMap: null });
+    for (const [m, isHair] of [[body, false], [hair, true]] as const) {
+      m.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, uniforms, { uHair: { value: this.cast.hair } });
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT)
+          .replace('#include <beginnormal_vertex>', 'vec3 pPos, objectNormal; person(pPos, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = pPos;');
+        s.fragmentShader = isHair
+          ? s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHair; varying vec3 vCol; varying vec2 vCloth; flat varying vec2 vMat;')
+            .replace('#include <color_fragment>', 'vec4 hr = texture2D(uHair, vCloth); if (hr.a < 0.42) discard; diffuseColor.rgb = vCol * (0.25 + 2.3 * hr.r * hr.r);')
+          : s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG)
+            .replace('#include <color_fragment>', 'diffuseColor.rgb = paint(vCol);')
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pRough;')
+            .replace('#include <normal_fragment_maps>', BUMP)
+            // Skin lets a little red light through where it turns away from the lamp.
+            .replace('#include <opaque_fragment>', 'if (pSkin > 0.5) { float rim = 1.0 - saturate(dot(normal, normalize(vViewPosition))); outgoingLight += diffuseColor.rgb * vec3(0.09, 0.03, 0.02) * (0.4 + rim); }\noutgoingLight += pGlow;\n#include <opaque_fragment>');
+      };
+      m.customProgramCacheKey = () => (isHair ? 'person-hair' : 'person');
+    }
+    for (const m of this.cast.models) {
+      const lot = (ix: THREE.BufferAttribute, mat: THREE.Material) => { const l = new Lot(m, ix, mat); this.group.add(l.mesh); return l; };
+      this.sets.set(m, { near: lot(m.near, body), hair: m.hair && lot(m.hair, hair), far: lot(m.far, body) });
+      if (!m.staff) this.usual.push(m);
     }
     const q = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.shadows = new THREE.InstancedMesh(q, new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }), CAP * 4);
+    this.shadows = new THREE.InstancedMesh(q, new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }), CAP);
     this.shadows.frustumCulled = false; this.shadows.matrixAutoUpdate = false; this.shadows.renderOrder = 2; this.shadows.layers.set(1);
     this.group.add(this.shadows);
   }
 
-  spawn(r: Rng): Person | null {
-    const start = Math.floor(r() * 4);
-    for (let i = 0; i < 4; i++) {
-      const kind = ((start + i) % 4) as Kind, slot = this.free[kind].pop();
-      if (slot === undefined) continue;
-      const c = new THREE.Color();
-      [COATS, PANTS, HATS, ACCENTS, SKINS].forEach((pal, j) => {
-        c.setHex(pick(r, pal)); if (j < 4) c.offsetHSL((r() - 0.5) * 0.03, 0, (r() - 0.5) * 0.05);
-        this.cols[kind][j].setXYZ(slot, c.r, c.g, c.b); this.cols[kind][j].needsUpdate = true;
-      });
-      const p: Person = { x: 0, y: 0, z: 0, ry: 0, phase: r() * 6, walk: 0, sit: 0, arm: 0, scale: (kind === 1 || kind === 3 ? 0.95 : 1.02) + (r() - 0.5) * 0.09, shadow: true, alive: true, kind, slot };
-      this.people.add(p);
-      return p;
-    }
-    return null;
+  spawn(r: Rng, staff?: 's-cashier' | 's-guard'): Person | null {
+    const id = this.free.pop(); if (id === undefined) return null;
+    const m = staff ? this.cast.models.find((q) => q.name === staff)! : pick(r, this.usual), c = new THREE.Color();
+    const set = (k: Col, hex: number, vary = 0.04, a = 0) => { c.setHex(hex); if (vary) c.offsetHSL((r() - 0.5) * vary * 0.5, 0, (r() - 0.5) * vary * c.g * 6); this.pal.set([c.r, c.g, c.b, a], (id * Col.Width + k) * 4); };
+    const bright = !m.male || m.age < 0.52 ? 0.42 : 0.12, coat = r() < bright ? pick(r, BRIGHT) : pick(r, COATS), glove = r() < 0.45, tan = 0.9 + r() * 0.14;
+    set(Col.Coat, staff ? BLUE : coat); set(Col.Pants, staff ? 0x151a24 : pick(r, PANTS)); set(Col.Shoes, r() < 0.75 ? 0x141210 : 0x3a271a); set(Col.Hat, staff ? BLUE : pick(r, HATS)); set(Col.Accent, staff ? 0x8e1f22 : pick(r, ACCENTS));
+    set(Col.Hair, m.age > 0.8 || (m.age > 0.67 && r() < 0.4) ? pick(r, GREY) : pick(r, HAIRS), 0.03); set(Col.Trim, pick(r, FURS)); set(Col.Dark, 0x0a0a0b, 0); set(Col.Shirt, 0xdfe3e8, 0); set(Col.Iris, pick(r, IRIS)); set(Col.Bag, pick(r, BAGS));
+    for (const k of [Col.Skin, Col.Hand]) this.pal.set([tan * 1.02, tan, tan * 0.985, 0], (id * Col.Width + k) * 4);
+    if (glove && !staff) set(Col.Hand, pick(r, [0x101114, 0x2a1c14, 0x3a1c20, 0x22262c]), 0.02, 1);
+    let worn = 0; const on = (o: Opt, p: number) => { if (m.has.has(o) && r() < p) worn |= 1 << o; };
+    on(Opt.Hat, staff ? 1 : 0.74); on(Opt.Scarf, 0.75); on(Opt.Bag, 0.6); on(Opt.Pack, 0.6); worn |= 1 << Opt.HoodDown; if (!(worn & (1 << Opt.Hat))) worn |= 1 << Opt.Bare;
+    const p: Person = {
+      id, model: m, rig: new Rig(m, r()), scale: 0.975 + r() * 0.05, x: 0, y: 0, z: 0, ry: 0, pace: 0, sit: 0, seat: 0.45, act: Act.Free, look: null, reach: null, talking: false, bag: !!(worn & (1 << Opt.Bag)), step: null, shadow: true, alive: true, worn, lag: 1,
+    };
+    // Kind of front: zip, buttons or an open uniform with a shirt.
+    this.pal[(id * Col.Width + Col.State) * 4 + 3] = staff === 's-cashier' ? 3 : ['m-office', 'm-old', 'w-wool', 'w-old', 'w-shawl', 's-guard'].includes(m.name) ? 2 : 1;
+    this.palT.needsUpdate = true; this.people.add(p);
+    return p;
   }
   remove(p: Person) {
     if (!p.alive) return;
-    p.alive = false; this.people.delete(p); this.free[p.kind].push(p.slot);
+    p.alive = false; this.people.delete(p); this.free.push(p.id);
   }
 
-  private m = new THREE.Matrix4();
-  /** Uploads transforms; people outside the vertical window around the camera are skipped. */
-  update(camY: number) {
-    const top = [0, 0, 0, 0]; let ns = 0;
-    const m = this.m, e = m.elements;
-    for (const k of [0, 1, 2, 3]) for (let i = 0; i < CAP; i++) this.meshes[k].instanceMatrix.array[i * 16 + 15] = 0;
+  private m = new THREE.Matrix4(); private frustum = new THREE.Frustum(); private ball = new THREE.Sphere(new THREE.Vector3(), 1.15);
+  /** Poses whoever is in view and sorts people into detailed and distant ones. mirrorY: height of a reflecting floor. */
+  update(camera: THREE.PerspectiveCamera, dt: number, mirrorY: number | null) {
+    const e = this.m.elements, cam = camera.position; let ns = 0;
+    camera.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth); this.m.identity();
+    for (const s of this.sets.values()) { s.near.n = s.far.n = 0; if (s.hair) s.hair.n = 0; }
     for (const p of this.people) {
-      if (Math.abs(p.y - camY) > 24) continue;
-      const c = Math.cos(p.ry) * p.scale, s = Math.sin(p.ry) * p.scale;
-      e[0] = c; e[1] = 0; e[2] = -s; e[3] = 0; e[4] = 0; e[5] = p.scale; e[6] = 0; e[7] = 0; e[8] = s; e[9] = 0; e[10] = c; e[11] = 0; e[12] = p.x; e[13] = p.y; e[14] = p.z; e[15] = 1;
-      this.meshes[p.kind].setMatrixAt(p.slot, m);
-      this.pose[p.kind].setXYZW(p.slot, p.phase, p.walk, p.sit, p.arm);
-      top[p.kind] = Math.max(top[p.kind], p.slot + 1);
-      if (p.shadow && p.sit < 0.5) {
-        e[0] = 0.95; e[2] = 0; e[5] = 1; e[8] = 0; e[10] = 0.95; e[13] = p.y + 0.012;
-        this.shadows.setMatrixAt(ns++, m);
-      }
+      p.lag = Math.min(0.25, p.lag + dt);
+      const d = Math.hypot(p.x - cam.x, p.y + 1 - cam.y, p.z - cam.z); if (Math.abs(p.y - cam.y) > 24 || d > 110) continue;
+      this.ball.center.set(p.x, p.y + 0.95, p.z); let seen = this.frustum.intersectsSphere(this.ball);
+      if (!seen && mirrorY !== null) { this.ball.center.y = 2 * mirrorY - p.y - 0.95; seen = this.frustum.intersectsSphere(this.ball); }
+      if (!seen) continue;
+      p.rig.update(p, p.lag, this.pose, p.id * BONES * 12); p.lag = 0;
+      // The phone comes out with the pose; a bag goes under the seat.
+      this.pal.set([(p.act === Act.Phone ? p.worn | (1 << Opt.Phone) : p.worn) & (p.sit > 0.5 ? ~(1 << Opt.Bag) : -1), p.rig.blink, p.rig.mouth], (p.id * Col.Width + Col.State) * 4);
+      const s = this.sets.get(p.model)!; if (d < this.detail) { s.near.add(p.id); s.hair?.add(p.id); } else s.far.add(p.id);
+      if (p.shadow && p.sit < 0.5) { e[0] = e[10] = 0.95; e[12] = p.x; e[13] = p.y + 0.012; e[14] = p.z; this.shadows.setMatrixAt(ns++, this.m); }
     }
-    // Unused slots keep w = 0, which collapses them to nothing.
-    this.meshes.forEach((q, k) => {
-      const a = q.instanceMatrix.array;
-      for (let i = 0; i < top[k]; i++) if (a[i * 16 + 15] === 0) a.fill(0, i * 16, i * 16 + 16);
-      q.count = top[k]; q.instanceMatrix.needsUpdate = true; this.pose[k].needsUpdate = true;
-    });
+    this.poseT.needsUpdate = this.palT.needsUpdate = true;
+    for (const s of this.sets.values()) { s.near.flush(); s.far.flush(); s.hair?.flush(); }
     this.shadows.count = ns; this.shadows.instanceMatrix.needsUpdate = true;
   }
+}
+
+/** People of one model at one level of detail. */
+class Lot {
+  readonly mesh: THREE.Mesh; n = 0;
+  private g = new THREE.InstancedBufferGeometry(); private ids = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1);
+  constructor(m: Model, ix: THREE.BufferAttribute, mat: THREE.Material) {
+    for (const [k, a] of Object.entries(m.attributes)) this.g.setAttribute(k, a);
+    this.ids.setUsage(THREE.DynamicDrawUsage); this.g.setAttribute('iId', this.ids); this.g.setIndex(ix); this.g.instanceCount = 0;
+    this.mesh = new THREE.Mesh(this.g, mat); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false;
+  }
+  add(id: number) { this.ids.array[this.n++] = id; }
+  flush() { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) this.ids.needsUpdate = true; }
 }

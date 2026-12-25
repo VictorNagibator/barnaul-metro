@@ -23,6 +23,9 @@ export const STANDS: P2[] = [];
 for (const z of DOOR_Z) STANDS.push([0.42, z - 0.38], [-0.45, z + 0.32], [-0.92, z - 0.3]);
 for (const [a, b] of BENCH) STANDS.push([0.28, a + 0.8], [-0.3, b - 0.8]);
 
+/** Hanging straps of one car along z; they hang at x = 0.62 on both sides. */
+export const STRAPS = BENCH.flatMap(([a]) => Array.from({ length: 5 }, (_, k) => a + 0.55 + k * 0.52));
+
 /** Interior cross-section, matches the swept walls and ceiling. */
 const SALOON: P2[] = [[-1.24, 0], [-1.24, 1.98], [-1.2, 2.13], [-1.0, 2.3], [-0.5, 2.345], [0, 2.35], [0.5, 2.345], [1.0, 2.3], [1.2, 2.13], [1.24, 1.98], [1.24, 0]];
 

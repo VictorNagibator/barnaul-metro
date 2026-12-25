@@ -11,6 +11,11 @@ import { ESC_Z0, ESC_Z1, RISE, escalatorY, type Layout } from './layout';
 
 const FLAT = 1.9, TREAD = 0.4, TILT = Math.PI / 6, LANE = 0.52;
 
+/** Middle of the moving step under z; belt is the speed of the lane, t the time given to update(). */
+const centre = (z: number, belt: number, t: number) => { const o = ESC_Z0 + FLAT - TREAD / 2 + t * belt; return o + Math.round((z - o) / TREAD) * TREAD; };
+/** Height of the moving step under z. */
+export const stepHeight = Object.assign((z: number, belt: number, t: number) => escalatorY(centre(z, belt, t)), { centre });
+
 export interface EscStyle {
   vault: THREE.Material; clad: THREE.Material; deck: THREE.Material; side: THREE.Material;
   /** Light lines along the vault. */

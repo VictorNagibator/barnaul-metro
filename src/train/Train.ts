@@ -10,7 +10,8 @@ import type { Person } from '../people/Crowd';
 export const TRACK_X = 7.5;
 export const TRAIN_HALF = (CARS * CAR_PITCH) / 2;
 
-export interface Slot { x: number; z: number; ry: number; sit: boolean; who: Person | 'player' | null }
+/** hold: what a standing passenger can grab; pz is the pole's place along the train. */
+export interface Slot { x: number; z: number; ry: number; sit: boolean; hold?: 'strap' | 'pole'; pz?: number; who: Person | 'player' | null }
 
 export class Train {
   readonly group = new THREE.Group();
@@ -49,7 +50,10 @@ export class Train {
       const flip = i === 0 ? -1 : 1, cz = c.position.z;
       const cab = i === 0 ? -1 : i === CARS - 1 ? 1 : 0;
       for (const s of SEATS) this.slots.push({ x: s.x * flip, z: cz + s.z * flip, ry: s.side * flip > 0 ? -Math.PI / 2 : Math.PI / 2, sit: true, who: null });
-      for (const [x, z] of STANDS) this.slots.push({ x, z: cz + z, ry: (x * 7 + z) % 6, sit: false, who: null });
+      for (const [x, z] of STANDS) {
+        const door = DOOR_Z.find((d) => Math.abs(d - z) < 0.6), pole = door !== undefined && (cab === 0 || door * cab < 7) && Math.abs(x) < 0.6;
+        this.slots.push({ x, z: cz + z, ry: 0, sit: false, hold: door === undefined ? 'strap' : pole ? 'pole' : undefined, pz: pole ? cz + door : undefined, who: null });
+      }
       this.addWalls(cz, cab);
     }
     const front = buildLights(true), rear = buildLights(false);
@@ -98,6 +102,8 @@ export class Train {
     const [lx, lz] = this.toLocal(x, z);
     return Math.abs(lx) < 1.3 + pad && Math.abs(lz) < TRAIN_HALF;
   }
+  /** World z of every platform-side door at the stopping point. */
+  doorStops(): number[] { return this.doorBoxes.map((d) => this.oz + d.z * this.dir); }
   /** Nearest platform-side door to a world z. */
   doorNear(z: number): [number, number] {
     const lz = (z - this.wz) * this.dir;
