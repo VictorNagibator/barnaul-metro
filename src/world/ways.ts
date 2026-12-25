@@ -52,6 +52,7 @@ const EXITS: Record<StationId, [WayKind, HouseKind, WayKind, HouseKind]> = {
   vlasikha: ['stairs', 'izba', 'back', 'izba'],
   pokrovskaya: ['back', 'brick', 'escalator', 'canopy'],
   yubileyny: ['spiral', 'dome', 'stairs', 'greenhouse'],
+  kutuzovskaya: ['escalator', 'empire', 'stairs', 'empire'],
   potok: ['back', 'modern', 'spiral', 'dome'],
   izumrudny: ['stairs', 'crystal', 'spiral', 'dome'],
 };

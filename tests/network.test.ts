@@ -51,7 +51,7 @@ describe('routes', () => {
   });
   it('uses the ring only where it saves time', () => {
     expect(routeStations('rechnoy', 'vokzal')).toEqual(['rechnoy', 'demidovskaya', 'sovetov', 'vokzal']);
-    expect(routeStations('demidovskaya', 'malakhova')).toEqual(['demidovskaya', 'pokrovskaya', 'malakhova']);
+    expect(routeStations('demidovskaya', 'malakhova')).toEqual(['demidovskaya', 'pokrovskaya', 'kutuzovskaya', 'malakhova']);
     expect(routeStations('transmash', 'vlasikha').slice(-3)).toEqual(['malakhova', 'pavlovsky', 'vlasikha']);
   });
 });

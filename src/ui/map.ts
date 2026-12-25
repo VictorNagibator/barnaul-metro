@@ -52,7 +52,7 @@ export function schemaMap(o: MapOpt): SVGElement {
 const CITY_LABEL: Record<StationId, [number, number, 'start' | 'middle' | 'end']> = {
   rechnoy: [0.1, 0.72, 'middle'], demidovskaya: [0.36, -0.12, 'start'], sovetov: [0.36, 0.17, 'start'], oktyabrya: [-0.36, 0.05, 'end'], transmash: [0.36, 0.17, 'start'], kosmonavtov: [0.36, 0.05, 'start'],
   vokzal: [-0.3, 0.62, 'middle'], malakhova: [0.1, 0.78, 'middle'], pavlovsky: [0, -0.42, 'middle'], vlasikha: [0.3, 0.86, 'middle'],
-  pokrovskaya: [-0.34, 0.42, 'end'], yubileyny: [-0.36, 0.17, 'end'], potok: [-0.36, 0.17, 'end'], izumrudny: [0.36, 0.1, 'start'],
+  pokrovskaya: [-0.34, 0.42, 'end'], kutuzovskaya: [0, 0.78, 'middle'], yubileyny: [-0.36, 0.17, 'end'], potok: [-0.36, 0.17, 'end'], izumrudny: [0.36, 0.1, 'start'],
 };
 
 export function cityMap(o: MapOpt): SVGElement {

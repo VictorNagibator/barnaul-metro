@@ -62,7 +62,7 @@ export class UI {
     const pickMap = (m: 'schema' | 'city') => { this.menuMap = m; this.host.sound('click'); this.drawMenu(); };
     this.menu.replaceChildren(
       h('section.panel', {},
-        h('div', {}, h('h1', {}, 'Барнаульское метро'), h('p.lead', {}, 'Прогулка по метро, которого в городе нет: 14 станций, три линии и зимний Барнаул наверху.')),
+        h('div', {}, h('h1', {}, 'Барнаульское метро'), h('p.lead', {}, 'Прогулка по метро, которого в городе нет: 15 станций, три линии и зимний Барнаул наверху.')),
         h('div.chosen', { 'aria-live': 'polite' }, h('p.from', {}, 'Начнём здесь'), h('div.name', {}, h('b', {}, st.name), ...st.lines.map(badge)), h('p', {}, st.about)),
         h('button.btn.go', { onclick: () => this.host.begin(this.start) }, 'Начать прогулку'),
         this.seg('Время суток', [['day', 'День'], ['dusk', 'Сумерки'], ['night', 'Ночь']], this.host.settings.time, (v) => { this.host.apply({ time: v }); this.drawMenu(); }),

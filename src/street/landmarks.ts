@@ -245,6 +245,30 @@ const YARD: StreetPlan['yard'] = ['bare', 'bare', 'poplar', 'birch', 'spruce'];
 const L = (style: Look['style'], color: string, o: Partial<Look> = {}): Look => ({ style, color, ...o });
 const PINK = L('stalin', '#d99a88', { roof: 'hip', balconies: 'iron' }), YELLOW = L('stalin', '#e0c488', { roof: 'hip', balconies: 'iron' }), ORANGE = L('stalin', '#dd9058', { roof: 'hip', balconies: 'iron' }), GREY = L('stalin', '#a09a8e', { roof: 'hip', balconies: 'iron' }), RED = L('brick', '#a4523c', { roof: 'hip', fh: 3.1 });
 
+/** Red and cream tram; the origin is under its middle and the front looks towards +z. */
+function tramCar(c: StreetCtx, len: number, red = 0xc2352b) {
+  const { b } = c, W = 2.5, body = M(null, red, { rough: 0.35, snow: 0.25 }), cream = M(null, 0xf2e6c8, { rough: 0.4 }), pane = lamp(0xffdfa6, 0.95), dk = M(null, 0x1f2224, { rough: 0.8 });
+  b.box(body, 0, 0.95, 0, W, 1.1, len, { bevel: 0.08 }); b.box(cream, 0, 2.05, 0, W, 1.15, len, { bevel: 0.1 }); b.box(M('metal', 0x7c8286, { snow: 0.9 }), 0, 2.74, 0, W - 0.3, 0.26, len - 0.4, { bevel: 0.1 }); b.box(dk, 0, 0.32, 0, W - 0.4, 0.3, len - 1);
+  const n = Math.round(len / 1.5); for (const s of [-1, 1]) for (let i = 0; i < n; i++) b.box(pane, s * (W / 2 + 0.005), 2.02, -len / 2 + (len * (i + 0.5)) / n, 0.02, 0.8, len / n - 0.24); for (const e of [-1, 1]) { b.box(pane, 0, 2.05, e * (len / 2 + 0.005), W - 0.5, 0.85, 0.02); for (const s of [-1, 1]) b.cyl(lamp(0xfff0c8, 3), s * 0.8, 0.95, e * (len / 2 + 0.02), 0.13, 0.13, 0.05, 16, { rx: PI2 }); for (const s of [-1, 1]) b.cyl(dk, s * 0.75, 0.3, e * (len / 2 - 2), 0.3, 0.3, 0.2, 16, { rz: PI2 }); }
+  for (const s of [-1, 1]) { b.tube(dk, [s * 0.5, 2.85, -0.8], [s * 0.5, 3.6, 0.4], 0.03, 5); b.tube(dk, [s * 0.5, 3.6, 0.4], [s * 0.5, 4.3, -0.5], 0.03, 5); } b.box(dk, 0, 4.32, -0.5, 1.6, 0.05, 0.12);
+}
+/** Tram depot No. 1: brick shed with arched gates that open to the avenue, tracks and trams. */
+function tramDepot(c: StreetCtx, X: number, Z: number) {
+  const { b } = c, br = M('brick', 0xa9553f, { rough: 0.9, snow: 0.3 }), pale = M('stone', 0xe2d6bf, { rough: 0.7, snow: 0.7 }), N = 4, P = 8.4, W = N * P + 3, D = 26, H = 7.4, iron = M('metal', 0x3c4a44, { rough: 0.6, metal: 0.4 }), dark = M(null, 0x1b1714, { rough: 0.95 });
+  b.at(X, G, Z, -PI2, () => { // local +z looks at the avenue
+    const gates = Array.from({ length: N }, (_, i) => (i - (N - 1) / 2) * P), arc = (x: number): P2[] => [[x - 2.6, 0.004], ...archPts(x - 2.6, x + 2.6, 3.7, 5.3, 16), [x + 2.6, 0.004]];
+    b.shape(br, [[-W / 2, -0.2], [W / 2, -0.2], [W / 2, H], [W * 0.2, H], [W * 0.16, H + 2.6], [-W * 0.16, H + 2.6], [-W * 0.2, H], [-W / 2, H]], 0.6, 0, 0, -0.6, {}, gates.map(arc));
+    for (const s of [-1, 1]) b.box(br, s * (W / 2 - 0.3), H / 2, -D / 2, 0.6, H, D); b.box(br, 0, H / 2, -D, W, H, 0.6); b.box(M('snow', 0xf1f5fa, { rough: 0.9 }), 0, H - 0.35, -D / 2, W - 0.4, 0.3, D - 0.6); b.box(dark, 0, H - 0.8, -D / 2, W - 1.2, 0.2, D - 1); b.floor(M('concrete', 0x6f7274, { rough: 0.9 }), -W / 2, -D, W / 2, 0, 0.02);
+    for (let i = 0; i <= N; i++) { const x = (i - N / 2) * P; b.box(br, x, H / 2 + 0.2, 0.12, 0.9, H + 0.4, 0.35); b.box(pale, x, H + 0.5, 0.12, 1.15, 0.24, 0.6, { bevel: 0.04 }); b.box(pale, x, 0.25, 0.14, 1.05, 0.7, 0.5, { bevel: 0.03 }); } b.box(pale, 0, H - 0.1, 0.08, W + 0.1, 0.3, 0.34, { bevel: 0.03 }); b.box(pale, 0, H + 2.7, -0.3, W * 0.32 + 0.6, 0.24, 1.0, { bevel: 0.04 });
+    gates.forEach((x, i) => {
+      const a = archPts(x - 2.7, x + 2.7, 3.7, 5.42, 14); for (let k = 0; k < 14; k++) b.tube(pale, [a[k][0], a[k][1], 0.04], [a[k + 1][0], a[k + 1][1], 0.04], 0.12, 6); b.box(pale, x, 5.6, 0.12, 0.5, 0.62, 0.3, { bevel: 0.03 }); b.box(lamp(0xffd9a0, 2.4), x, 4.9, -4, 0.3, 0.08, 2.6); b.box(lamp(0xffd9a0, 2), x, 5.9, -14, 0.3, 0.08, 6);
+      for (const s of [-1, 1]) { b.box(iron, x + s * 2.62, 1.95, 1.25, 0.1, 3.8, 2.4); for (const y of [0.7, 1.95, 3.3]) b.box(iron, x + s * 2.56, y, 1.25, 0.06, 0.12, 2.3); b.tube(steel(), [x + s * 0.76, 0.045, -D + 2], [x + s * 0.76, 0.045, 9], 0.045, 5); } if (i !== 1) b.at(x, 0.05, [-8.5, 0, -10, -5.6][i], 0, () => tramCar(c, 13.6, i === 2 ? 0x2f6fa8 : 0xc2352b));
+    });
+  });
+  // Walls between the gates; the whole shed is closed for walking.
+  c.solid(X - 0.4, Z - W / 2, X + D, Z + W / 2, H); letters(c, 'ТРАМВАЙНОЕ ДЕПО № 1', X - 0.05, G + H + 0.95, Z, W * 0.3, 1.0, -PI2, '#ffd9a0', 1.6); c.add(dial(1.3, '#f6efdf', '#2a2622'), X - 0.06, G + H + 1.95, Z, -PI2);
+  for (let i = 0; i < N; i++) c.halo(X - 1, G + 4.6, Z + (i - (N - 1) / 2) * P, 0xffb060, 6); c.claim(X - 12, Z - W / 2 - 2, X + D + 2, Z + W / 2 + 2); c.pave(X - 12, Z - W / 2, X, Z + W / 2);
+}
 export const PLANS: Record<StationId, StreetPlan> = {
   rechnoy: {
     bus: 'Речной вокзал', cars: 10, trees: 'bare', yard: YARD, shops: SHOPS, spawn: [-40, -112, -116, -156], own: ['church', 'chapel', 'terminal', 'hallA', 'hallB'], roadEnd: 96, limit: [92, 92], looks: { brick: RED },
@@ -385,6 +409,21 @@ export const PLANS: Record<StationId, StreetPlan> = {
   pokrovskaya: {
     bus: 'Покровский собор', cars: 7, trees: 'bare', yard: ['bare', 'birch', 'bare', 'poplar'], yardTrees: 150, shops: SHOPS, spawn: [6, -84, -44, -42], own: ['cathedral'], limit: [92, 60], looks: { block: L('tower', '#c98a5a', { roof: 'flat' }), brick: RED }, special: [[200, 40, { style: 'tower', color: '#d08a4a', floors: 25 }]],
     build(c) { pokrovskyCathedral(c); plazaLamps(c, [[-30.5, -62], [-30.5, -36], [30.5, -52]]); c.walk.push([-28, -40], [-28, -56]); },
+  },
+
+  kutuzovskaya: {
+    bus: 'Депо № 1', cars: 6, trees: 'bare', yard: ['bare', 'birch', 'poplar', 'spruce'], yardTrees: 190, shops: SHOPS, spawn: [17, -112, 24, -84], empty: [[31, -62, 98, 6], [-62, -78, -32, -42]], limit: [92, 52], horizon: 'panel', looks: { brick: RED, block: L('tower', '#c9925a', { roof: 'flat' }) },
+    build(c) {
+      const { b } = c; tramDepot(c, 58, -28);
+      // Monument to Kutuzov in a small square across the avenue.
+      const X = -45, Z = -60, red = M('granite', 0x6e3a32, { rough: 0.4, snow: 0.5 }), br = M('metal', 0x5f5a44, { rough: 0.45, metal: 0.8, snow: 0.35 }); c.claim(-60, -76, -33, -44); c.pave(-59, -75, -33, -45);
+      b.box(red, X, G + 0.2, Z, 6.4, 0.4, 6.4, { bevel: 0.06 }); b.box(red, X, G + 0.55, Z, 4.6, 0.4, 4.6, { bevel: 0.05 }); b.box(red, X, G + 2.3, Z, 2.3, 3.2, 2.3, { bevel: 0.05 }); b.box(red, X, G + 4.0, Z, 2.8, 0.3, 2.8, { bevel: 0.05 }); statue(c, X, G + 4.15, Z, 4.2, br, PI2, true); c.solid(X - 2.4, Z - 2.4, X + 2.4, Z + 2.4, 8);
+      c.add(textSign(2.1, 0.42, 'М. И. Кутузов', { bg: 'rgba(0,0,0,0)', fg: '#f0c878', glow: 1, align: 'center', font: DISPLAY }), X + 1.17, G + 2.7, Z, PI2); for (const [dx, dz] of [[-4.4, -4.4], [4.4, -4.4], [-4.4, 4.4], [4.4, 4.4]]) { b.cyl(M('metal', 0x23282a, { rough: 0.5, metal: 0.6 }), X + dx, G + 0.55, Z + dz, 0.2, 0.15, 1.1, 12); b.sphere(M('metal', 0x23282a, { rough: 0.5, metal: 0.6 }), X + dx, G + 1.16, Z + dz, 0.17, 12); c.solid(X + dx - 0.2, Z + dz - 0.2, X + dx + 0.2, Z + dz + 0.2, 1.3); }
+      for (const [z0, z1] of [[-74, -65], [-55, -46]]) hedge(c, -57, z0, -55.6, z1); plazaLamps(c, [[-36, -72], [-36, -48], [-54, -72], [-54, -48], [41, -48], [41, -8]]);
+      // An old tram on a plinth of track by the loop.
+      b.at(38.5, G, -74, 0.35, () => { b.box(stone(), 0, 0.12, 0, 4, 0.36, 12, { bevel: 0.04 }); for (const s of [-1, 1]) b.box(steel(), s * 0.76, 0.34, 0, 0.08, 0.1, 11.6); b.at(0, 0.36, 0, 0, () => tramCar(c, 9.2)); }); c.world.prism([[-2, -6], [2, -6], [2, 6], [-2, 6]].map(([x, z]): P2 => [38.5 + x * Math.cos(0.35) + z * Math.sin(0.35), -74 - x * Math.sin(0.35) + z * Math.cos(0.35)]), G - 1, G + 4); c.claim(33, -82, 45, -66);
+      c.walk.push([-36, -60], [-45, -52], [44, -20], [44, -38], [18, -50]);
+    },
   },
 
   yubileyny: {

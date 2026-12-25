@@ -285,6 +285,26 @@ export const VEST_LOOKS: Record<StationId, () => VestLook> = {
   },
 
   // ---- Old town: brick vaults and street lamps
+  kutuzovskaya: () => {
+    const cream = M('plaster', 0xf1e6cb, { rough: 0.7 }), white = M('marble', 0xf6f1e6, { rough: 0.22, env: 1.2 }), g = gold(), green = M('marble', 0x1f4a38, { rough: 0.2, env: 1.3 }), fab = [0x8a231d, 0x1f4a38, 0x23405f].map((c) => M('fabric', c, { rough: 0.9, double: true, glow: 0.08 }));
+    return {
+      wall: cream, floor: M('granite', 0xd2c9ba, { rough: 0.24, mirror: 0.7 }), plinth: green, frame: g, light: lamp(0xffe9c4, 3.2), sign: '#7c2a24', signInk: '#ffe9b8',
+      machine: 'classic', machineColor: 0x1f4a38, desk: { outline: 'arch', counter: green, back: 0xf3dfae, signY: 3.12 }, booth: { shape: 'round', body: white, cap: g }, pass: { tile: M('marble', 0xf1ead9, { rough: 0.25 }), band: M('marble', 0x7c2a24, { rough: 0.25 }) },
+      esc: esc({ deck: M('wood', 0x6b3f26, { rough: 0.35 }), clad: white, side: bronze(), line: undefined, lamps: 'torch', metal: g, glow: lamp(0xffe6bc, 3.4), ribs: { mat: white, step: 4.2, depth: 0.09, width: 0.4 }, walls: 'none' }), rig: { sky: 0xfff6e6, ground: 0xd8c8a8, rect: 0xffefd0 },
+      build(v) {
+        const { b, Y, X, T, z0, z1 } = v; flat(v, cream); const C = 6.5;
+        for (const s of SIDES) { b.span(white, s * (C - 0.45), T - 0.55, z0, s * (C + 0.45), T, z1); b.span(g, s * (C - 0.47), T - 0.3, z0, s * (C - 0.44), T - 0.24, z1); for (const z of [-93, -88.6, -78.6, -74.8]) column(v, s * C, z, 0.34, white, g, T - 0.55); }
+        each(z0 + 0.4, z1 - 0.4, 2.42, (z) => { b.box(white, 0, T - 0.1, z, C * 2 - 0.9, 0.2, 0.3); for (const s of SIDES) b.box(white, s * (C + 0.45 + X) / 2, T - 0.08, z, X - C - 0.45, 0.16, 0.3); }); for (const x of [-3.6, 3.6]) b.span(white, x - 0.14, T - 0.2, z0, x + 0.14, T, z1);
+        each(z0 + 1.6, z1 - 1.6, 2.42, (z) => { for (const x of [-4.8, 4.8]) b.sphere(g, x, T - 0.02, z, 0.2, 10, 0.4); });
+        // Candle chandeliers.
+        for (const z of [-93.4, -86.1, -78.8]) { b.tube(g, [0, T, z], [0, T - 0.5, z], 0.025, 6); b.torus(g, 0, T - 0.72, z, 1.25, 0.045, 48, { rx: Math.PI / 2 }); b.torus(g, 0, T - 0.5, z, 0.7, 0.035, 36, { rx: Math.PI / 2 }); for (let k = 0; k < 20; k++) { const a = (k * Math.PI) / 10; b.cyl(v.look.light, Math.cos(a) * 1.25, T - 0.56, z + Math.sin(a) * 1.25, 0.032, 0.026, 0.24, 7); if (k % 5 === 0) line3(v, g, [[Math.cos(a) * 1.25, T - 0.72, z + Math.sin(a) * 1.25], [0, T - 0.2, z]], 0.012, 4); } }
+        // Colours on the walls, a gun with a pile of shot on each side.
+        for (const s of SIDES) [-95.2, -80.2, -74.2].forEach((z, i) => { const x = s * (X - 0.09); b.tube(g, [x, Y + 3.9, z - 0.62], [x, Y + 3.9, z + 0.62], 0.03, 8); for (const e of SIDES) b.sphere(g, x, Y + 3.9, z + e * 0.64, 0.06, 10); const p: [V3, V3, V3, V3] = [[x, Y + 1.9, z - 0.5], [x, Y + 1.9, z + 0.5], [x, Y + 3.88, z + 0.5], [x, Y + 3.88, z - 0.5]]; b.quad(fab[i], p[0], p[1], p[2], p[3]); b.torus(g, x - s * 0.02, Y + 3.0, z, 0.27, 0.03, 26, { ry: Math.PI / 2 }); for (const r of [0.75, -0.75]) b.box(g, x - s * 0.02, Y + 3.0, z, 0.02, 0.62, 0.04, { rx: r }); b.box(g, x, Y + 1.9, z, 0.04, 0.08, 1.0); });
+        for (const s of SIDES) { const x = s * 2.6, z = -88.4, wood = M('wood', 0x3f5a3a, { rough: 0.5 }), br = bronze(); b.box(green, x, Y + 0.12, z, 1.7, 0.24, 2.6, { bevel: 0.03 }); b.cyl(br, x, Y + 0.98, z + 0.15, 0.17, 0.12, 1.9, 20, { rx: Math.PI / 2 - 0.12 }); b.sphere(br, x, Y + 0.86, z - 0.86, 0.13, 12); b.torus(br, x, Y + 1.09, z + 1.08, 0.13, 0.04, 20, { rx: -0.12 }); b.box(wood, x, Y + 0.7, z - 0.5, 0.3, 0.2, 1.5, { rx: -0.22, bevel: 0.02 }); for (const e of SIDES) { b.torus(wood, x + e * 0.42, Y + 0.76, z + 0.15, 0.46, 0.05, 28, { ry: Math.PI / 2 }); b.cyl(br, x + e * 0.42, Y + 0.76, z + 0.15, 0.09, 0.09, 0.14, 14, { rz: Math.PI / 2 }); for (let k = 0; k < 5; k++) b.box(wood, x + e * 0.42, Y + 0.76, z + 0.15, 0.04, 0.88, 0.05, { rx: (k * Math.PI) / 5 }); } for (const [px, py, pz] of [[-0.12, 0, 0], [0.12, 0, 0], [0, 0, 0.2], [0, 0.19, 0.07]]) b.sphere(blackMat(), x + px, Y + 0.35 + py, z - 1.05 + pz, 0.115, 12); v.solid(x - 0.85, z - 1.3, x + 0.85, z + 1.35, 1.4); }
+        title(v, '#7c2a24');
+      },
+    };
+  },
   pokrovskaya: () => {
     const brick = M('brick', 0xd59a80, { rough: 0.85 }), white = M('stone', 0xf3efe6, { rough: 0.6 }), iron = blackMat();
     return {

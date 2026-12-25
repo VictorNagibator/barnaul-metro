@@ -5,7 +5,7 @@ import { M, lamp, steel, bronze, gold, blackMat } from '../gfx/materials';
 import { panel, mosaicPanel, DISPLAY } from '../gfx/signs';
 import { HALF, WALLX, SIDES, along, bench, bin, rect, rib, waveBand, type HallCtx, type HallSpec } from './parts';
 import { rng } from '../core/math';
-import { demidovskaya3, izumrudny, malakhova3, pokrovskaya, potok, transmash3, yubileyny } from './ringThemes';
+import { demidovskaya3, izumrudny, kutuzovskaya, malakhova3, pokrovskaya, potok, transmash3, yubileyny } from './ringThemes';
 
 export type Theme = (c: HallCtx) => HallSpec;
 type G = CanvasRenderingContext2D;
@@ -602,5 +602,5 @@ const vlasikha: Theme = (c) => {
 export const THEMES: Record<string, Theme> = {
   rechnoy1: rechnoy, demidovskaya1: demidovskaya, sovetov1, sovetov2, oktyabrya1: oktyabrya, transmash1: transmash, kosmonavtov1: kosmonavtov,
   vokzal2: vokzal, malakhova2: malakhova, pavlovsky2: pavlovsky, vlasikha2: vlasikha,
-  demidovskaya3, pokrovskaya3: pokrovskaya, malakhova3, yubileyny3: yubileyny, potok3: potok, transmash3, izumrudny3: izumrudny,
+  demidovskaya3, pokrovskaya3: pokrovskaya, malakhova3, yubileyny3: yubileyny, potok3: potok, transmash3, izumrudny3: izumrudny, kutuzovskaya3: kutuzovskaya,
 };

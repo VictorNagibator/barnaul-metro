@@ -3,6 +3,7 @@ import { archPts, type P2 } from '../gfx/Builder';
 import { M, lamp, steel, darkSteel, bronze, gold, blackMat } from '../gfx/materials';
 import { panel, mosaicPanel, DISPLAY } from '../gfx/signs';
 import { HALF, WALLX, SIDES, along, bench, bin, foliage, rect, rib, waveBand } from './parts';
+import { SCENES } from './passages';
 import type { Theme } from './themes';
 import { rng } from '../core/math';
 
@@ -223,6 +224,42 @@ export const izumrudny: Theme = (c) => {
     floor: fl, border: pale, end: stone, frame: brass, letters: '#d9ffe9', lettersGlow: 1.25, lettersY: 2.1, signY: 3.4, signScale: 0.9, dark: true,
     rects: [rect(0, 5.0, 0, 1.6, 82, 0xe6fff2, 7.5), rect(0, 4.2, 0, 13, 82, 0x9fffd0, 0.6)],
     hemi: { sky: 0xd2ffe8, ground: 0x4b8a6e, k: 1.2 }, exposure: 1.1, art: { w: 6.4, h: 3, y: 2.0, mesh: art },
+  };
+};
+
+// ---------------------------------------------------------------- Kutuzovskaya: white and gold hall of the year 1812
+export const kutuzovskaya: Theme = (c) => {
+  const { b } = c, P = 7, CX = 3.7, TOP = 4.35, white = M('marble', 0xf6f1e6, { rough: 0.22, env: 1.2 }), plaster = M('plaster', 0xf7f2e8, { rough: 0.75, glow: 0.08 }), cream = M('plaster', 0xe9d9b4, { rough: 0.75 }), green = M('marble', 0x1f4a38, { rough: 0.2, env: 1.3 }), g = gold();
+  const nave = archPts(-CX + 0.45, CX - 0.45, TOP + 0.35, 6.15, 20); b.sweep(cream, nave, Z0, Z1, { smooth: true });
+  // Coffers with rosettes.
+  along(1.75, (z) => rib(b, plaster, z - 0.16, z + 0.16, nave, () => 0.12), HALF - 0.3); for (const i of [3, 6, 10, 14, 17]) { const [x, y] = nave[i], l = Math.hypot(x, y - TOP); b.box(plaster, x - (x / l) * 0.05, y - ((y - TOP) / l) * 0.05, 0, 0.24, 0.12, Z1 - Z0, { rz: Math.atan2(y - TOP, x) - Math.PI / 2 }); }
+  along(1.75, (z) => { for (const i of [1.5, 4.5, 8, 12, 15.5, 18.5]) { const p = nave[Math.floor(i)], q = nave[Math.ceil(i)], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2, l = Math.hypot(x, y - TOP); b.sphere(g, x - (x / l) * 0.03, y - ((y - TOP) / l) * 0.03, z, 0.085, 7); } }, HALF - 1.2, 0.875);
+  for (const s of SIDES) {
+    // Entablature on pairs of columns.
+    b.span(white, s * (CX - 0.45), 3.9, Z0, s * (CX + 0.45), TOP, Z1); b.span(white, s * (CX - 0.6), TOP, Z0, s * (CX + 0.6), TOP + 0.14, Z1); b.span(g, s * (CX - 0.47), 4.02, Z0, s * (CX - 0.44), 4.08, Z1); b.span(lamp(0xffe6bc, 2.6), s * (CX - 0.56), TOP + 0.15, Z0, s * (CX - 0.42), TOP + 0.18, Z1);
+    b.sweep(cream, s > 0 ? [[CX + 0.45, TOP], [WALLX, TOP]] : [[-WALLX, TOP], [-CX - 0.45, TOP]], Z0, Z1); along(P / 2, (z) => b.box(plaster, s * (CX + 0.45 + WALLX) / 2, TOP - 0.1, z, WALLX - CX - 0.45, 0.2, 0.4), HALF - 0.3);
+    along(P, (z) => { for (const e of SIDES) { const q = z + e * 0.72; b.box(white, s * CX, 0.14, q, 0.86, 0.28, 0.86, { bevel: 0.03 }); b.lathe(white, s * CX, 0.28, q, [[0.38, 0], [0.38, 0.09], [0.31, 0.2], [0.26, 3.16], [0.33, 3.3]], 24); b.torus(g, s * CX, 0.44, q, 0.33, 0.035, 24, { rx: Math.PI / 2 }); b.lathe(g, s * CX, 3.5, q, [[0.29, 0], [0.36, 0.14], [0.37, 0.24]], 24); b.box(white, s * CX, 3.82, q, 0.82, 0.16, 0.82, { bevel: 0.02 }); c.solid(s * CX - 0.36, 0, q - 0.36, s * CX + 0.36, 4, q + 0.36); }
+      // Regimental colours between the pair.
+      const col = M('fabric', [0x8a231d, 0x1f4a38, 0x23405f][Math.abs(Math.round(z / P)) % 3], { rough: 0.9, double: true, glow: 0.1 }); for (const e of SIDES) { const x = s * CX + e * 0.44; b.tube(g, [x, 3.42, z - 0.36], [x, 3.42, z + 0.36], 0.02, 6); b.quad(col, [x, 1.75, z - 0.3], [x, 1.75, z + 0.3], [x, 3.4, z + 0.3], [x, 3.4, z - 0.3]); b.torus(g, x + e * 0.012, 2.72, z, 0.17, 0.022, 20, { ry: Math.PI / 2 }); b.box(g, x + e * 0.012, 2.72, z, 0.02, 0.17, 0.05); b.box(g, x + e * 0.012, 2.72, z, 0.02, 0.05, 0.17); b.box(g, x, 1.76, z, 0.03, 0.07, 0.6); }
+    }, HALF - 1.5);
+    // Track wall: green marble below, white above, wreaths with crossed sabres.
+    b.span(green, s * WALLX, -1.5, Z0, s * (WALLX + 0.1), 1.0, Z1); b.span(white, s * WALLX, 1.0, Z0, s * (WALLX + 0.1), TOP, Z1); b.span(g, s * (WALLX - 0.04), 0.96, Z0, s * WALLX, 1.04, Z1); b.span(plaster, s * (WALLX - 0.14), 3.72, Z0, s * WALLX, 3.92, Z1); b.span(g, s * (WALLX - 0.05), 3.62, Z0, s * WALLX, 3.67, Z1);
+    for (const z of [-34.2, -25, -12, 0, 12, 25, 34.2]) b.at(s * (WALLX - 0.03), 2.45, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => {
+      b.box(M('marble', 0x7c2a24, { rough: 0.25 }), 0, 0, 0, 2.0, 1.9, 0.05); for (const e of SIDES) { b.box(g, e * 1.0, 0, 0.02, 0.05, 1.95, 0.06); b.box(g, 0, e * 0.95, 0.02, 2.05, 0.05, 0.06); }
+      for (let k = 0; k < 26; k++) { const a = -Math.PI / 2 + ((k % 2 ? 1 : -1) * (0.25 + Math.floor(k / 2) * 0.205)); b.box(g, Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0.05, 0.2, 0.075, 0.03, { rz: a + Math.PI / 2 + (k % 2 ? 0.45 : -0.45) }); } for (const e of SIDES) { b.box(M('metal', 0xe8ecef, { rough: 0.25, metal: 1 }), 0, 0.05, 0.06 + e * 0.012, 0.055, 1.0, 0.015, { rz: e * 0.75 }); b.box(g, e * 0.3, -0.28, 0.07, 0.2, 0.05, 0.04, { rz: e * 0.75 }); }
+    });
+  }
+  // Chandeliers like crowns of candles.
+  along(P, (z) => { b.tube(g, [0, 6.1, z], [0, 5.0, z], 0.02, 6); for (const [R, y, n] of [[0.95, 4.72, 16], [0.55, 5.0, 10]] as const) { b.torus(g, 0, y, z, R, 0.035, 40, { rx: Math.PI / 2 }); for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; b.cyl(lamp(0xffedc8, 3.4), Math.cos(a) * R, y + 0.13, z + Math.sin(a) * R, 0.028, 0.022, 0.2, 7); if (k % 4 === 0) b.tube(g, [Math.cos(a) * R, y, z + Math.sin(a) * R], [0, 5.35, z], 0.01, 4); } } b.sphere(g, 0, 4.6, z, 0.12, 12); }, 38, P / 2);
+  const fl = M('granite', 0xd9d2c6, { rough: 0.2, mirror: 0.8 }), red = M('granite', 0x7a2f28, { rough: 0.2, mirror: 0.8 }), dark = M('granite', 0x2c4a3e, { rough: 0.2, mirror: 0.8 });
+  // Star of an order in the floor.
+  along(P, (z) => { for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, R = k % 2 ? 0.95 : 1.55, p = (q: number, d: number): V3 => [Math.cos(q) * d, 0.004, z + Math.sin(q) * d]; b.quad(red, p(a, R), p(a - 0.393, 0.5), p(a, 0), p(a, 0)); b.quad(dark, p(a, 0), p(a + 0.393, 0.5), p(a, R), p(a, R)); } }, 38, P / 2); for (const s of SIDES) b.floor(red, Math.min(s * 2.5, s * 2.62), Z0, Math.max(s * 2.5, s * 2.62), Z1, 0.003);
+  for (const z of [-28, -14, 0, 14, 28]) for (const s of SIDES) bench(c, s * 2.75, z - P / 2, 'wood', 2.2);
+  bin(c, 3.2, 3.5); bin(c, -3.2, -3.5);
+  return {
+    floor: fl, border: M('granite', 0x8a7f74, { rough: 0.25, mirror: 0.7 }), end: white, frame: g, letters: '#7c2a24', lettersY: 2.45, signY: 3.3, signScale: 0.92, nameOff: 0.12,
+    rects: [rect(0, 5.4, 0, 1.6, 82, 0xffedcc, 6.4), rect(0, 4.4, 0, 14, 82, 0xfff2dc, 0.6)],
+    hemi: { sky: 0xfff6e6, ground: 0xc9b79a, k: 1.2 }, exposure: 0.92, art: { w: 6.6, h: 2.8, y: 2.2, mesh: mosaicPanel(6.6, 2.8, SCENES.cavalry, 18) },
   };
 };
 

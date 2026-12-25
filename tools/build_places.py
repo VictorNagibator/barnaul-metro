@@ -1,6 +1,7 @@
 """Turn raw OpenStreetMap extracts into src/data/places.json.
 
-Usage: python3 -I tools/build_places.py <folder with one Overpass JSON per station> src/data/places.json
+Usage: python3 -I tools/build_places.py <folder with one Overpass JSON per station> src/data/places.json [station ...]
+With station names given, only those are converted and the rest of the output file stays as it is.
 
 Each station gets a local frame: the real main street runs along z through x = 0, metres are kept,
 and everything that would stand on the game's avenue is moved outwards just enough to clear it.
@@ -31,6 +32,7 @@ S = {
     'potok': dict(f='potok', at=(53.3798, 83.7253), rot=98.5, turn=-7.3, c=(-47, -50), z=-125, small='shed', lm=dict(yunost=(-70, -120), college=(5, -150))),
     'yubileyny': dict(f='yubileyny', at=(53.36386, 83.72081), rot=64.9, c=(10, -140), z=-80, small='izba', lm=dict(stadium=(-126, -176), school=(55, -165))),
     'pokrovskaya': dict(f='pokrovsky', at=(53.33078, 83.77319), rot=122.9, c=(-129, -10), z=-50, small='izba', lm=dict(cathedral=(-165, -8))),
+    'kutuzovskaya': dict(f='kutuzovskaya', at=(53.32288, 83.75257), rot=-57.0, c=(0, 0), z=-60, small='izba', lm=dict()),
 }
 WIDTH = dict(motorway=16, trunk=16, primary=14, secondary=12, tertiary=9, residential=7, unclassified=7, living_street=6, service=4, pedestrian=4, footway=2.2, path=1.6, steps=2.4, cycleway=2)
 
@@ -247,9 +249,9 @@ def convert(name, src):
 
 
 if __name__ == '__main__':
-    src, dst = sys.argv[1:3]
-    res = {}
-    for name in S:
+    src, dst, *only = sys.argv[1:]
+    res = json.load(open(dst)) if only else {}
+    for name in only or S:
         res[name] = convert(name, src)
         q = res[name]
         lm = [(b['n'], min(b['g'][::2]) // 10, max(b['g'][::2]) // 10, min(b['g'][1::2]) // 10, max(b['g'][1::2]) // 10, b['h']) for b in q['b'] if 'n' in b]

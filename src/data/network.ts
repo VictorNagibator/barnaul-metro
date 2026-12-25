@@ -4,7 +4,7 @@ export type LineId = 1 | 2 | 3;
 export type StationId =
   | 'rechnoy' | 'demidovskaya' | 'sovetov' | 'oktyabrya' | 'transmash' | 'kosmonavtov'
   | 'vokzal' | 'malakhova' | 'pavlovsky' | 'vlasikha'
-  | 'pokrovskaya' | 'yubileyny' | 'potok' | 'izumrudny';
+  | 'pokrovskaya' | 'yubileyny' | 'potok' | 'izumrudny' | 'kutuzovskaya';
 
 export interface Line {
   id: LineId;
@@ -44,7 +44,7 @@ export const LINES: Record<LineId, Line> = {
   },
   3: {
     id: 3, name: 'Кольцевая линия', color: '#f2a51f', ink: '#10171f', ring: true,
-    stations: ['demidovskaya', 'pokrovskaya', 'malakhova', 'yubileyny', 'potok', 'transmash', 'izumrudny'],
+    stations: ['demidovskaya', 'pokrovskaya', 'kutuzovskaya', 'malakhova', 'yubileyny', 'potok', 'transmash', 'izumrudny'],
   },
 };
 export const LINE_IDS: LineId[] = [1, 2, 3];
@@ -128,6 +128,13 @@ export const STATIONS: Record<StationId, StationInfo> = {
     theme: 'Старый город',
     about: 'Краснокирпичные своды с белыми узорами. Наверху — Покровский собор и тихие улицы старого Барнаула.',
     exits: ['Покровский собор', 'Улица Никитина'],
+  },
+  kutuzovskaya: {
+    id: 'kutuzovskaya', name: 'Кутузовская', latin: 'Kutuzovskaya', lines: [3],
+    geo: [2.17, 2.46], schema: [383, 554], label: 'l',
+    theme: 'Год 1812-й',
+    about: 'Белые колонны, золото и полковые знамёна. Наверху — улица Анатолия, трамвайное кольцо и депо № 1.',
+    exits: ['Трамвайное депо № 1', 'Загородная улица'],
   },
   yubileyny: {
     id: 'yubileyny', name: 'Юбилейный парк', latin: 'Yubileyny Park', lines: [3],

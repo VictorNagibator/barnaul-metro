@@ -71,6 +71,7 @@ const PLANS: Record<StationId, Plan> = {
   pavlovsky: { depth: 11, half: 12, top: 4.2, gateZ: -82, gates: 5, lanes: three, machines: [{ x: -7.6, z: -90, ry: S }, { x: -8.9, z: -90, ry: S }, { x: -10.2, z: -90, ry: S }], windows: [{ x: 7.8, z: -89.8, ry: W }, { x: 9.6, z: -91.6, ry: S }], kiosk: { x0: 7.8, z0: -91.6, x1: 11.2, z1: -88 } },
   vlasikha: { depth: 5.5, half: 10, top: 4.9, gateZ: -83, gates: 3, lanes: stairs, stair: [-3.6, 3.6], machines: row(-9.5, E, [-88.2, -90.6]), windows: row(10, W, [-89.4]) },
   pokrovskaya: { depth: 21, half: 11, top: 4.8, gateZ: -83, gates: 4, lanes: three, machines: row(-10.6, E, [-86.6, -89, -91.4]), windows: row(11, W, [-91.4, -88]) },
+  kutuzovskaya: { depth: 19, half: 12, top: 4.9, gateZ: -82.4, gates: 4, lanes: three, machines: row(-11.66, E, [-86.2, -88.6, -91]), windows: row(12, W, [-92, -89, -86]) },
   yubileyny: { depth: 6, half: 12, top: 4.9, gateZ: -81.8, gates: 4, lanes: pair, stair: [-1.2, 1.2], machines: row(-11.3, E, [-86, -88, -90]), windows: [{ x: 7.2, z: -88.8, ry: W }, { x: 9, z: -90.6, ry: S }], kiosk: { x0: 7.2, z0: -90.6, x1: 10.8, z1: -87 } },
   potok: { depth: 7, half: 11.6, top: 4.5, gateZ: -84, gates: 4, lanes: three, machines: [{ x: 7.6, z: -96.5, ry: N }, { x: 8.9, z: -96.5, ry: N }, { x: 10.2, z: -96.5, ry: N }], windows: row(-11.6, E, [-92, -89]) },
   izumrudny: { depth: 13, half: 11.6, top: 4.8, gateZ: -82.6, gates: 4, lanes: three, machines: row(-11.1, E, [-86.4, -88.4, -90.4]), windows: row(11.6, W, [-91.6, -88.4]) },
