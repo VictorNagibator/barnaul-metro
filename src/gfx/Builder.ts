@@ -171,19 +171,19 @@ export class Builder {
       k.idx.push(base + a, base + (up ? b : c), base + (up ? c : b));
     }
   }
-  /** Flat strip of constant width along a line of (x, z) points. */
+  /** Flat strip of constant width along a line of (x, z) points. The texture follows the map, so that crossing strips match. */
   ribbon(mat: THREE.Material, pts: P2[], w: number, y: number) {
     // Map data repeats a point here and there; a zero-length step has no direction.
     pts = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.01); if (pts.length < 2) return;
     const k = this.bucket(mat), tile = (mat.userData.tile as number) || 1, base = k.pos.length / 3;
-    n.set(0, 1, 0).transformDirection(this.m); let run = 0;
+    n.set(0, 1, 0).transformDirection(this.m);
     pts.forEach((p, i) => {
       const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(c[0] - p[0], c[1] - p[1]);
       const d1 = l1 ? [(p[0] - a[0]) / l1, (p[1] - a[1]) / l1] : [(c[0] - p[0]) / l2, (c[1] - p[1]) / l2], d2 = l2 ? [(c[0] - p[0]) / l2, (c[1] - p[1]) / l2] : d1;
       let tx = d1[0] + d2[0], tz = d1[1] + d2[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
       // Mitre, limited on sharp bends.
-      const m = Math.min(1.6, 1 / Math.max(0.3, tx * d1[0] + tz * d1[1])) * (w / 2); run += l1;
-      for (const s of [-1, 1]) { const x = p[0] - tz * m * s, z = p[1] + tx * m * s; v.set(x, y, z).applyMatrix4(this.m); k.pos.push(v.x, v.y, v.z); k.nor.push(n.x, n.y, n.z); k.uv.push((s * w) / 2 / tile, run / tile); k.col.push(1, 1, 1); }
+      const m = Math.min(1.6, 1 / Math.max(0.3, tx * d1[0] + tz * d1[1])) * (w / 2);
+      for (const s of [-1, 1]) { const x = p[0] - tz * m * s, z = p[1] + tx * m * s; v.set(x, y, z).applyMatrix4(this.m); k.pos.push(v.x, v.y, v.z); k.nor.push(n.x, n.y, n.z); k.uv.push(v.x / tile, -v.z / tile); k.col.push(1, 1, 1); }
     });
     for (let i = 0; i < pts.length - 1; i++) { const q = base + i * 2; k.idx.push(q, q + 1, q + 3, q, q + 3, q + 2); }
   }

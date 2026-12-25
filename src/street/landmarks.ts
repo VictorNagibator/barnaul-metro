@@ -106,7 +106,7 @@ function spireHouse(c: StreetCtx) {
     // Rusticated ground floor with arched shop windows.
     b.box(dark, 0, 2.2, 0.12, W, 4.4, 0.24); b.box(wh, 0, 4.5, 0.22, W + 0.3, 0.26, 0.5, { bevel: 0.05 }); for (let x = -W / 2 + 3.2; x <= W / 2 - 3; x += 4.3) if (Math.abs(x) > 1.6) archWindow(c, x, 0.7, 0.24, 2.6, 3.2, M(null, 0xd9d4c8, { rough: 0.6 }), pane, 2);
     archWindow(c, 0, 0.1, 0.26, 2.2, 3.9, wh, M(null, 0x4a2f20, { rough: 0.5 }), 1);
-    ([['ПРОДУКТЫ', -13.5], ['АПТЕКА', 9.5], ['КНИГИ', 20]] as const).forEach(([t, x]) => c.add(textSign(t.length * 0.62, 0.62, t, { bg: 'rgba(0,0,0,0)', fg: '#ffcf3a', glow: 2, align: 'center', font: DISPLAY }), (x0 + x1) / 2 - x, G + 4.05, z - 0.34, Math.PI));
+    ([['ПРОДУКТЫ', -13.5], ['АПТЕКА', 9.5], ['КНИГИ', 20]] as const).forEach(([t, x]) => c.add(textSign(t.length * 0.62, 0.62, t, { bg: 'rgba(0,0,0,0)', fg: '#ffcf3a', glow: 2, align: 'center', font: DISPLAY }), (x0 + x1) / 2 - x, G + 4.05, z - 0.37, Math.PI));
     // Two half-round bays that end in open loggias.
     for (const s of [-1, 1]) {
       const X = s * 5.2; b.cyl(grey, X, 4.6 + (top - 4.6) / 2, 0.3, 2.3, 2.3, top - 4.6, 8, { ry: Math.PI / 8 }); for (let f = 0; f < 3; f++) for (const a of [-0.785, 0, 0.785]) { const y = 6.2 + f * 3.3; b.box(wh, X + Math.sin(a) * 2.13, y, 0.3 + Math.cos(a) * 2.13, 1.15, 1.9, 0.08, { ry: a }); b.box(f % 2 ? pane : M(null, 0x24303a, { rough: 0.15, env: 1.4 }), X + Math.sin(a) * 2.17, y, 0.3 + Math.cos(a) * 2.17, 0.9, 1.6, 0.08, { ry: a }); }

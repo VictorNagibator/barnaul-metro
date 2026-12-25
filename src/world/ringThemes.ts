@@ -233,7 +233,7 @@ export const demidovskaya3: Theme = (c) => {
   b.sweep(plaster, [[-CX + 0.45, 5.35], [CX - 0.45, 5.35]], Z0, Z1);
   for (const s of SIDES) {
     b.sweep(plaster, s > 0 ? [[CX + 0.45, 4.35], [WALLX, 4.35]] : [[-WALLX, 4.35], [-CX - 0.45, 4.35]], Z0, Z1);
-    b.span(plaster, s * (CX - 0.45), 3.85, Z0, s * (CX + 0.45), 5.36, Z1); b.span(silver, s * (CX - 0.5), 3.85, Z0, s * (CX + 0.5), 3.98, Z1); b.span(lamp(0xe8f3ff, 4), s * (CX - 0.5), 4.02, Z0, s * (CX - 0.47), 4.07, Z1); b.span(lamp(0xe8f3ff, 4), s * (CX + 0.47), 4.02, Z0, s * (CX + 0.5), 4.07, Z1);
+    b.span(plaster, s * (CX - 0.45), 3.9, Z0, s * (CX + 0.45), 5.36, Z1); b.span(silver, s * (CX - 0.5), 3.85, Z0, s * (CX + 0.5), 3.98, Z1); b.span(lamp(0xe8f3ff, 4), s * (CX - 0.5), 4.02, Z0, s * (CX - 0.47), 4.07, Z1); b.span(lamp(0xe8f3ff, 4), s * (CX + 0.47), 4.02, Z0, s * (CX + 0.5), 4.07, Z1);
     b.span(slate, s * WALLX, -1.5, Z0, s * (WALLX + 0.1), 4.36, Z1); b.span(silver, s * (WALLX - 0.05), 0.62, Z0, s * WALLX, 0.72, Z1); b.span(silver, s * (WALLX - 0.12), 3.42, Z0, s * WALLX, 3.52, Z1); b.span(lamp(0xe8f3ff, 3.4), s * (WALLX - 0.1), 3.52, Z0, s * (WALLX - 0.05), 3.55, Z1);
     along(P, (z) => {
       // Fluted columns.
