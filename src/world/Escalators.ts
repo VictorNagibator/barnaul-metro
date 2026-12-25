@@ -37,7 +37,8 @@ export class Escalators {
     const at = (dy: number, k = 0): P2[] => LOBBY.map(([x, y], i): P2 => { if (!k) return [x, y + dy]; const a = LOBBY[Math.max(0, i - 1)], c = LOBBY[Math.min(LOBBY.length - 1, i + 1)], ex = c[0] - a[0], ey = c[1] - a[1], l = Math.hypot(ex, ey) || 1; return [x + (ey / l) * k, y - (ex / l) * k + dy]; });
     b.sweep(look.vault, at(RISE), top, ESC_Z0, { smooth: true, pts1: LOBBY, segs: 12 });
     b.sweep(look.vault, LOBBY, ESC_Z0, -42, { smooth: true });
-    b.sweep(look.vault, at(RISE), -72.3, top, { smooth: true });
+    // The wall of the ticket hall is 0.3 m thick and lines the first part of the opening itself.
+    b.sweep(look.vault, at(RISE), -72, top, { smooth: true });
     if (look.ribs) {
       const { mat, step, depth, width } = look.ribs;
       for (let z = -44; z > -72; z -= step) {

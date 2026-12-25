@@ -37,14 +37,14 @@ export function trackBed(b: Builder, x: number, z0: number, z1: number, wallSide
 }
 
 /** Tunnel outline used both for the portal opening and the lining. */
-export function tunnelOutline(cx: number, clampInner = 0): P2[] {
+export function tunnelOutline(cx: number, clampInner = 0, R = TUNNEL_R): P2[] {
   const out: P2[] = [];
-  const a0 = Math.asin((BED_Y - TUNNEL_Y) / -TUNNEL_R);
+  const a0 = Math.asin((BED_Y - TUNNEL_Y) / -R);
   for (let i = 0; i <= 28; i++) {
     const a = -Math.PI / 2 + (Math.PI / 2 - a0) + ((Math.PI * 2 - 2 * (Math.PI / 2 - a0)) * i) / 28;
-    let x = cx + Math.cos(a) * TUNNEL_R;
+    let x = cx + Math.cos(a) * R;
     if (clampInner) x = cx > 0 ? Math.max(x, clampInner) : Math.min(x, -clampInner);
-    out.push([x, TUNNEL_Y + Math.sin(a) * TUNNEL_R]);
+    out.push([x, TUNNEL_Y + Math.sin(a) * R]);
   }
   return out;
 }
@@ -80,7 +80,8 @@ export function buildHall(st: StationId, line: LineId, ox: number, open: { south
   // End walls with tunnel portals.
   for (const e of SIDES) {
     const hasDoor = e < 0 ? open.south : open.north;
-    const holes = [tunnelOutline(-7.5, EDGE + 0.05), tunnelOutline(7.5, EDGE + 0.05)];
+    // Slightly narrower than the tunnel, so that the lining stays hidden within the wall.
+    const holes = [-7.5, 7.5].map((x) => tunnelOutline(x, EDGE + 0.05, TUNNEL_R - 0.015));
     if (hasDoor) holes.push(LOBBY.map(([x, y]): P2 => [x, Math.max(y, 0.004)]));
     const wall: P2[] = [[-WALLX - 0.1, BED_Y], [WALLX + 0.1, BED_Y], [WALLX + 0.1, 8], [-WALLX - 0.1, 8]];
     b.shape(spec.end, wall, 0.3, 0, 0, e > 0 ? HALF : -HALF - 0.3, {}, holes);

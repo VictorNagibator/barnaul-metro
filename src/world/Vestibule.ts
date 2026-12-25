@@ -153,7 +153,7 @@ export function buildVestibule(group: THREE.Group, b: Builder, world: World, inf
   // Glass leaves standing open.
   for (const x of [-4.92, -3.08, -2.92, -1.08, 1.08, 2.92, 3.08, 4.92]) { b.box(glass(0xc7dde2, 0.2), x, Y + 1.15, z0 + 0.42, 0.02, 2.2, 0.86); b.box(st, x, Y + 1.15, z0 + 0.84, 0.045, 2.2, 0.045); b.box(st, x, Y + 1.05, z0 + 0.72, 0.09, 0.5, 0.03, { bevel: 0.012 }); }
   // Floor guide line to the escalators.
-  for (const s of SIDES) b.floor(M('tactile', 0xf0c22c, { rough: 0.7 }), s * 4.3 - 0.15, -96.5, s * 4.3 + 0.15, L.gateZ - 1.9, Y + 0.005);
+  for (const s of SIDES) b.floor(M('tactile', 0xf0c22c, { rough: 0.7 }), s * 4.3 - 0.15, -96.5, s * 4.3 + 0.15, L.gateZ - 1.9, Y + 0.009);
 
   look.build(v);
   booth(v);
@@ -191,7 +191,7 @@ export function buildVestibule(group: THREE.Group, b: Builder, world: World, inf
   const tiled = (x0: number, za: number, x1: number, zb: number) => { b.span(tile, x0, Y, za, x1, p.top, zb); world.box(x0, Y - 0.5, za, x1, p.top, zb); };
   tiled(-p.x, p.z0 - 0.3, p.x, p.z0); for (const s of SIDES) { tiled(s * 5, p.z1, s * STAIR.x0, p.z1 + 0.06); tiled(s * p.x, p.z0, s * (p.x + 0.3), STAIR.z0); }
   b.span(tile, -5, Y + 2.75, p.z1, 5, p.top, p.z1 + 0.06);
-  b.span(band, -p.x, Y + 1.1, p.z0 - 0.1, p.x, Y + 1.3, p.z0 + 0.02); for (const s of SIDES) b.span(band, s * 5, Y + 1.1, p.z1 + 0.1, s * STAIR.x0, Y + 1.3, p.z1 - 0.02);
+  b.span(band, -p.x, Y + 1.1, p.z0 - 0.1, p.x, Y + 1.3, p.z0 + 0.02); for (const s of SIDES) b.span(band, s * 4.99, Y + 1.1, p.z1 + 0.1, s * (STAIR.x0 + 0.01), Y + 1.3, p.z1 - 0.02);
   for (let x = -25; x <= 25; x += 5) b.box(lamp(0xf4f8ff, 3), x, p.top - 0.03, -100, 2.4, 0.05, 0.22);
   for (let i = 0; i < 6; i++) { const x = [-18, -14.5, -11, 11, 14.5, 18][i]; add(poster(seed + 2 + i, 1.05, 1.55, 1), x, Y + 1.7, p.z0 + 0.052); b.box(st, x, Y + 1.7, p.z0 + 0.02, 1.17, 1.67, 0.05, { bevel: 0.01 }); }
   add(textSign(3.4, 0.5, info.exits[0], { sub: 'Выход 1', arrow: 0, bg: '#12304a', glow: 1.2 }), -2.1, Y + 2.35, p.z0 + 0.03); add(textSign(3.4, 0.5, info.exits[1], { sub: 'Выход 2', arrow: Math.PI, bg: '#12304a', glow: 1.2 }), 2.1, Y + 2.35, p.z0 + 0.03);
@@ -203,7 +203,7 @@ export function buildVestibule(group: THREE.Group, b: Builder, world: World, inf
     const xa = Math.min(s * STAIR.x0, s * STAIR.x1), xb = Math.max(s * STAIR.x0, s * STAIR.x1);
     let z = STAIR.z0, y = Y;
     for (let f = 0; f < 2; f++) {
-      for (let i = 0; i < 18; i++) { y += 0.15; const snowy = y > 14.2; b.span(step, xa, y - 0.5, z, xb, y, z + 0.33); b.span(snowy ? M(null, 0xe8edf2, { rough: 0.9 }) : M(null, 0xd8c13c, { rough: 0.7 }), xa + 0.3, y - 0.01, z, xb - 0.3, y + (snowy ? 0.012 : 0.005), z + (snowy ? 0.12 : 0.04)); z += 0.31; }
+      for (let i = 0; i < 18; i++) { y += 0.15; const snowy = y > 14.2; b.span(step, xa, y - 0.5, z, xb, y, z + 0.33); b.span(snowy ? M(null, 0xe8edf2, { rough: 0.9 }) : M(null, 0xd8c13c, { rough: 0.7 }), xa + 0.3, y - 0.01, z - 0.004, xb - 0.3, y + (snowy ? 0.012 : 0.005), z + (snowy ? 0.12 : 0.04)); z += 0.31; }
       if (!f) { b.span(step, xa, y - 0.5, z, xb, y, z + 1.3); z += 1.3; }
     }
     b.span(step, xa, y - 0.5, z - 0.02, xb, y, STAIR.z1 + 0.1);
@@ -245,7 +245,7 @@ export function buildTransfer(b: Builder, group: THREE.Group, world: World, info
   // Corridor
   const a = -3.7, e = dx + 3.7;
   b.floor(fl, a, z1, e, Z, TY); world.floor(a, z1, e, Z, TY); b.sweep(white, [[a, TY + H + 0.7], [e, TY + H + 0.7]], z1, Z);
-  box(a, TY, Z, e, TY + H + 0.7, Z + 0.3, clad); box(a - 0.3, TY, z1, a, TY + H + 0.7, Z, clad); box(e, TY, z1, e + 0.3, TY + H + 0.7, Z, clad); box(3.7, TY, z1 - 0.3, dx - 3.7, TY + H + 0.7, z1, clad);
+  box(a, TY, Z, e, TY + H + 0.7, Z + 0.3, clad); box(a - 0.3, TY, z1, a, TY + H + 0.7, Z, clad); box(e, TY, z1, e + 0.3, TY + H + 0.7, Z, clad); box(3.69, TY, z1 - 0.3, dx - 3.69, TY + H + 0.7, z1, clad);
   b.span(frame, a, TY + 1.0, Z - 0.02, e, TY + 1.12, Z); b.span(frame, 3.7, TY + 1.0, z1, dx - 3.7, TY + 1.12, z1 + 0.02);
   for (let x = 0; x <= dx; x += 4) b.box(lamp(0xfff2de, 3), x, TY + H + 0.66, (z1 + Z) / 2, 0.3, 0.05, 4.4);
   for (let i = 0; i < 6; i++) add(poster(i + 2, 1.05, 1.55, 1), 9 + i * 6, TY + 1.95, Z - 0.03, Math.PI);

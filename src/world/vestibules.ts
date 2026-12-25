@@ -352,7 +352,7 @@ export const VEST_LOOKS: Record<StationId, () => VestLook> = {
         for (const x of [-6.9, 6.9]) for (const z of [-76, -88.4, -94]) { b.lathe(wh, x, Y, z, [[0.5, 0], [0.36, 0.2], [0.27, 0.9], [0.25, 1.7], [0.32, 2.5], [0.55, 3.2], [1.0, 3.75], [1.5, 3.98]], 36); b.torus(aq, x, Y + 0.015, z, 0.52, 0.018, 36, { rx: Math.PI / 2 }); v.solid(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 4); }
         // Streamlines in relief along the walls.
         for (const s of SIDES) for (let k = 0; k < 7; k++) { const y0 = 2.98 + k * 0.1; line3(v, k % 3 === 1 ? aq : v.look.frame, Array.from({ length: 60 }, (_, i): V3 => { const z = z0 + ((z1 - z0) * i) / 59; return [s * (X - 0.02), Y + y0 + 0.16 * Math.sin(z * 0.5 + k * 0.18), z]; }), k % 3 === 1 ? 0.012 : 0.02); }
-        const ink = M('granite', 0x31566a, { rough: 0.24, mirror: 0.7 }); for (const o of [-0.9, -0.3, 0.3, 0.9]) { const f = (z: number) => o * 1.7 + 0.8 * Math.sin(z * 0.36); for (let z = z0; z < z1 - 0.01; z += 0.5) b.quad(ink, [f(z + 0.5) - 0.035, Y + 0.004, z + 0.5], [f(z + 0.5) + 0.035, Y + 0.004, z + 0.5], [f(z) + 0.035, Y + 0.004, z], [f(z) - 0.035, Y + 0.004, z]); }
+        const ink = M('granite', 0x31566a, { rough: 0.24, mirror: 0.7 }); for (const o of [-0.9, -0.3, 0.3, 0.9]) { const f = (z: number) => o * 1.7 + 0.8 * Math.sin(z * 0.36); for (let z = z0; z < z1 - 0.01; z += 0.5) { const e = Math.min(z + 0.5, z1); b.quad(ink, [f(e) - 0.035, Y + 0.004, e], [f(e) + 0.035, Y + 0.004, e], [f(z) + 0.035, Y + 0.004, z], [f(z) - 0.035, Y + 0.004, z]); } }
       },
     };
   },
