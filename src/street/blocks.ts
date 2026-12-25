@@ -7,7 +7,7 @@ import { hashStr, pick, rng } from '../core/math';
 import { GROUND as G } from '../world/layout';
 import type { StreetCtx } from './Street';
 import { CELL, facade, shopFront, type FacadeStyle } from './facades';
-import { frame, inset, type Block, type Frame } from './places';
+import { frame, inset, inside, type Block, type Frame } from './places';
 
 export interface Look {
   style: FacadeStyle; color: string;
@@ -45,12 +45,12 @@ export function raise(c: StreetCtx, block: Block, look: Look, near: boolean) {
   if (style === 'flat') {
     b.poly(snow, p, top + 0.02); const rim = over(0.12), inn = inset(p, 0.25) ?? p;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; b.wall(trim, rim[i], rim[j], top - 0.25, top + 0.55, 0, edges[i].l, 0, 0.8); if (near) b.wall(trim, inn[j], inn[i], top, top + 0.55, 0, edges[i].l, 0, 0.55); b.quad(trim, [rim[i][0], top + 0.55, rim[i][1]], [rim[j][0], top + 0.55, rim[j][1]], [inn[j][0], top + 0.55, inn[j][1]], [inn[i][0], top + 0.55, inn[i][1]]); }
-    if (block.area > 220 && block.floors > 3) { const f = frame(p), k = Math.max(1, Math.round(f.w / 26)); for (let i = 0; i < k; i++) { const u = ((i + 0.5) / k - 0.5) * f.w, x = f.x + Math.cos(f.ry) * u, z = f.z - Math.sin(f.ry) * u; b.box(dark, x, top + 1.1, z, 3, 2.1, 4, { ry: f.ry }); } }
+    if (block.area > 220 && block.floors > 3) { const f = frame(p), k = Math.max(1, Math.round(f.w / 26)); for (let i = 0; i < k; i++) { const u = ((i + 0.5) / k - 0.5) * f.w, x = f.x + Math.cos(f.ry) * u, z = f.z - Math.sin(f.ry) * u; if (inside(x, z, p)) b.box(dark, x, top + 1.1, z, 3, 2.1, 4, { ry: f.ry }); } }
   } else {
     const rc = M('metal', look.roofColor ?? shades[hashStr(look.color + (block.cx | 0)) % 4], { rough: 0.7, metal: 0.2, snow: 0.95 }), eave = over(style === 'hip' ? 0.75 : 0.45), tilt = style === 'hip' ? 0.52 : 0.3; let up: P2[] | null = null, d = 0;
     for (const q of [9, 7.5, 6.4, 5.4, 4.4, 3.4, 2.4, 1.4]) { up = inset(p, q); if (up) { d = q; break; } }
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; b.wall(trim, eave[i], eave[j], top - 0.1, top + 0.32, 0, edges[i].l, 0, 0.4); b.quad(trim, [eave[j][0], top - 0.1, eave[j][1]], [eave[i][0], top - 0.1, eave[i][1]], [p[i][0], top - 0.1, p[i][1]], [p[j][0], top - 0.1, p[j][1]]); }
-    if (up) { const h = top + 0.32 + d * tilt; for (let i = 0; i < n; i++) { const j = (i + 1) % n; b.quad(rc, [eave[i][0], top + 0.32, eave[i][1]], [eave[j][0], top + 0.32, eave[j][1]], [up[j][0], h, up[j][1]], [up[i][0], h, up[i][1]]); } b.poly(rc, up, h); if (near && block.floors > 1) { const br = M('brick', 0x9a5a48, { snow: 0.9 }); for (let i = 0; i < Math.min(7, block.area / 160); i++) { const q = up[Math.floor(r() * n)], t = 0.35 + r() * 0.4; b.box(br, q[0] + (block.cx - q[0]) * t * 0.3, h + 0.5, q[1] + (block.cz - q[1]) * t * 0.3, 0.6, 1.7, 0.9); } } } else b.poly(rc, eave, top + 0.32);
+    if (up) { const h = top + 0.32 + d * tilt; for (let i = 0; i < n; i++) { const j = (i + 1) % n; b.quad(rc, [eave[i][0], top + 0.32, eave[i][1]], [eave[j][0], top + 0.32, eave[j][1]], [up[j][0], h, up[j][1]], [up[i][0], h, up[i][1]]); } b.poly(rc, up, h); if (near && block.floors > 1) { const br = M('brick', 0x9a5a48, { snow: 0.9 }); for (let i = 0; i < Math.min(7, block.area / 160); i++) { const q = up[Math.floor(r() * n)], t = (0.35 + r() * 0.4) * 0.3, x = q[0] + (block.cx - q[0]) * t, z = q[1] + (block.cz - q[1]) * t, on = inside(x, z, up); b.box(br, on ? x : q[0], h + (on ? 0.5 : 0.3), on ? z : q[1], 0.6, on ? 1.7 : 2.1, 0.9); } } } else b.poly(rc, eave, top + 0.32);
   }
   if (near && (look.style === 'stalin' || look.style === 'classic')) edges.forEach((e) => { if (e.l > 3) for (const [y, h, d] of [[G + base + 0.1, 0.3, 0.16], [top - 0.35, 0.5, 0.3], ...(floors > 2 ? [[G + base + fh, 0.18, 0.1]] : [])]) b.box(trim, e.mx + (e.nx * d) / 2, y, e.mz + (e.nz * d) / 2, e.l + d, h, d, { ry: -Math.atan2(e.q[1] - e.a[1], e.q[0] - e.a[0]) }); });
   if (near) for (const e of edges) {
