@@ -56,15 +56,15 @@ const CITY_LABEL: Record<StationId, [number, number, 'start' | 'middle' | 'end']
 };
 
 export function cityMap(o: MapOpt): SVGElement {
-  const svg = el('svg', { viewBox: '-11.7 -6.4 20 13.9', class: 'map city' }), g = geo as { ob: number[][][]; islands: number[][][]; barnaulka: number[][][]; roads: Record<string, number[][][]>; rail: number[][][] };
+  const svg = el('svg', { viewBox: '-10.9 -6.4 21.5 13.9', class: 'map city' }), g = geo as { ob: number[][][]; islands: number[][][]; barnaulka: number[][][]; roads: Record<string, number[][][]>; rail: number[][][] };
   for (const p of g.ob) svg.append(el('path', { d: path(p) + 'Z', class: 'water-a' })); for (const p of g.islands) svg.append(el('path', { d: path(p) + 'Z', class: 'land-a' }));
   for (const p of g.barnaulka) svg.append(el('path', { d: path(p), class: 'stream' }));
   for (const n in g.roads) for (const p of g.roads[n]) svg.append(el('path', { d: path(p), class: 'road' })); for (const p of g.rail) svg.append(el('path', { d: path(p), class: 'rail' }));
-  svg.append(el('text', { x: 6.75, y: -2.6, class: 'water', 'font-size': 0.5, transform: 'rotate(78 6.75 -2.6)' }, 'Обь'));
+  svg.append(el('text', { x: 6.35, y: -3.65, class: 'water', 'font-size': 0.5, transform: 'rotate(78 6.35 -3.65)' }, 'Обь'));
   const on = new Set(o.route && o.here && o.selected && o.here !== o.selected ? routeStations(o.here, o.selected) : IDS);
   for (const l of [...LINE_IDS].reverse()) svg.append(el('path', { d: path(LINES[l].stations.map((i) => STATIONS[i].geo)) + (LINES[l].ring ? 'Z' : ''), class: 'line', stroke: LINES[l].color, 'stroke-width': 0.2 }));
   for (const id of IDS) { const [x, y] = STATIONS[id].geo, [dx, dy, anchor] = CITY_LABEL[id]; svg.append(station(id, x, y, 0.0135, o, [el('text', { x: x + dx, y: y + dy, 'text-anchor': anchor, 'font-size': 0.48 }, STATIONS[id].name)], on.has(id))); }
-  svg.append(el('path', { d: 'M-11.3 7.05h2', class: 'scale' }), el('text', { x: -9.1, y: 7.18, 'font-size': 0.42, class: 'note' }, '2 км'));
+  svg.append(el('path', { d: 'M-10.5 7.05h2', class: 'scale' }), el('text', { x: -8.3, y: 7.18, 'font-size': 0.42, class: 'note' }, '2 км'));
   return svg;
 }
 
