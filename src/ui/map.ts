@@ -35,7 +35,7 @@ function station(id: StationId, x: number, y: number, k: number, o: MapOpt, labe
 const PILLS: [LineId, number, number][] = [[1, 690, 726], [2, 170, 666], [3, 580, 106]];
 
 export function schemaMap(o: MapOpt): SVGElement {
-  const svg = el('svg', { viewBox: '20 74 1130 700', class: 'map' }), on = new Set(o.route && o.here && o.selected && o.here !== o.selected ? routeStations(o.here, o.selected) : IDS);
+  const svg = el('svg', { viewBox: '-16 74 1166 700', class: 'map' }), on = new Set(o.route && o.here && o.selected && o.here !== o.selected ? routeStations(o.here, o.selected) : IDS);
   svg.append(el('path', { d: path(RIVER), class: 'river', 'stroke-width': 46 }), el('text', { x: 972, y: 130, class: 'water', 'font-size': 24 }, 'Обь'));
   svg.append(el('circle', { cx: RING.x, cy: RING.y, r: RING.r, class: 'line', stroke: LINES[3].color, 'stroke-width': 15 }));
   for (const [l, p] of [...SCHEMA_PATHS].reverse()) svg.append(el('path', { d: path(p), class: 'line', stroke: LINES[l].color, 'stroke-width': 15 }));
