@@ -110,12 +110,14 @@ export class Crowd {
   readonly people = new Set<Person>();
   /** Distance up to which people are drawn in full detail. */
   detail = 9;
+  /** Beyond this distance the simplest figures do. */
+  distant = 24;
   private cast!: Cast;
   private free = Array.from({ length: CAP }, (_, i) => CAP - 1 - i);
   private pose = new Float32Array(CAP * BONES * 12); private pal = new Float32Array(CAP * Col.Width * 4);
   private poseT = new THREE.DataTexture(this.pose, BONES * 3, CAP, THREE.RGBAFormat, THREE.FloatType);
   private palT = new THREE.DataTexture(this.pal, Col.Width, CAP, THREE.RGBAFormat, THREE.FloatType);
-  private sets = new Map<Model, { near: Lot; hair: Lot | null; far: Lot }>();
+  private sets = new Map<Model, { near: Lot; hair: Lot | null; far: Lot; tiny: Lot }>();
   private shadows!: THREE.InstancedMesh;
   private usual: Model[] = [];
 
@@ -143,7 +145,7 @@ export class Crowd {
     }
     for (const m of this.cast.models) {
       const lot = (ix: THREE.BufferAttribute, mat: THREE.Material) => { const l = new Lot(m, ix, mat); this.group.add(l.mesh); return l; };
-      this.sets.set(m, { near: lot(m.near, body), hair: m.hair && lot(m.hair, hair), far: lot(m.far, body) });
+      this.sets.set(m, { near: lot(m.near, body), hair: m.hair && lot(m.hair, hair), far: lot(m.far, body), tiny: lot(m.tiny, body) });
       if (!m.staff) this.usual.push(m);
     }
     const q = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -181,7 +183,7 @@ export class Crowd {
   update(camera: THREE.PerspectiveCamera, dt: number, mirrorY: number | null) {
     const e = this.m.elements, cam = camera.position; let ns = 0;
     camera.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth); this.m.identity();
-    for (const s of this.sets.values()) { s.near.n = s.far.n = 0; if (s.hair) s.hair.n = 0; }
+    for (const s of this.sets.values()) { s.near.n = s.far.n = s.tiny.n = 0; if (s.hair) s.hair.n = 0; }
     for (const p of this.people) {
       p.lag = Math.min(0.25, p.lag + dt);
       const d = Math.hypot(p.x - cam.x, p.y + 1 - cam.y, p.z - cam.z); if (Math.abs(p.y - cam.y) > 24 || d > 110) continue;
@@ -191,11 +193,11 @@ export class Crowd {
       p.rig.update(p, p.lag, this.pose, p.id * BONES * 12); p.lag = 0;
       // The phone comes out with the pose; a bag goes under the seat.
       this.pal.set([(p.act === Act.Phone ? p.worn | (1 << Opt.Phone) : p.worn) & (p.sit > 0.5 ? ~(1 << Opt.Bag) : -1), p.rig.blink, p.rig.mouth], (p.id * Col.Width + Col.State) * 4);
-      const s = this.sets.get(p.model)!; if (d < this.detail) { s.near.add(p.id); s.hair?.add(p.id); } else s.far.add(p.id);
+      const s = this.sets.get(p.model)!; if (d < this.detail) { s.near.add(p.id); s.hair?.add(p.id); } else (d < this.distant ? s.far : s.tiny).add(p.id);
       if (p.shadow && p.sit < 0.5) { e[0] = e[10] = 0.95; e[12] = p.x; e[13] = p.y + 0.012; e[14] = p.z; this.shadows.setMatrixAt(ns++, this.m); }
     }
     this.poseT.needsUpdate = this.palT.needsUpdate = true;
-    for (const s of this.sets.values()) { s.near.flush(); s.far.flush(); s.hair?.flush(); }
+    for (const s of this.sets.values()) { s.near.flush(); s.far.flush(); s.tiny.flush(); s.hair?.flush(); }
     this.shadows.count = ns; this.shadows.instanceMatrix.needsUpdate = true;
   }
 }
