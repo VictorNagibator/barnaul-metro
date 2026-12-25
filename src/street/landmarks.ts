@@ -106,7 +106,7 @@ function spireHouse(c: StreetCtx) {
     // Rusticated ground floor with arched shop windows.
     b.box(dark, 0, 2.2, 0.12, W, 4.4, 0.24); b.box(wh, 0, 4.5, 0.22, W + 0.3, 0.26, 0.5, { bevel: 0.05 }); for (let x = -W / 2 + 3.2; x <= W / 2 - 3; x += 4.3) if (Math.abs(x) > 1.6) archWindow(c, x, 0.7, 0.24, 2.6, 3.2, M(null, 0xd9d4c8, { rough: 0.6 }), pane, 2);
     archWindow(c, 0, 0.1, 0.26, 2.2, 3.9, wh, M(null, 0x4a2f20, { rough: 0.5 }), 1);
-    ([['ПРОДУКТЫ', -13.5], ['АПТЕКА', 9.5], ['КНИГИ', 20]] as const).forEach(([t, x]) => c.add(textSign(t.length * 0.62, 0.62, t, { bg: 'rgba(0,0,0,0)', fg: '#ffcf3a', glow: 2, align: 'center', font: DISPLAY }), (x0 + x1) / 2 - x, G + 4.05, z - 0.37, Math.PI));
+    ([['ПРОДУКТЫ', -13.5], ['АПТЕКА', 9.5], ['КНИГИ', 20]] as const).forEach(([t, x]) => c.add(textSign(t.length * 0.62, 0.62, t, { bg: 'rgba(0,0,0,0)', fg: '#ffcf3a', glow: 2, align: 'center', font: DISPLAY }), (x0 + x1) / 2 - x, G + 4.05, z - 0.42, Math.PI));
     // Two half-round bays that end in open loggias.
     for (const s of [-1, 1]) {
       const X = s * 5.2; b.cyl(grey, X, 4.6 + (top - 4.6) / 2, 0.3, 2.3, 2.3, top - 4.6, 8, { ry: Math.PI / 8 }); for (let f = 0; f < 3; f++) for (const a of [-0.785, 0, 0.785]) { const y = 6.2 + f * 3.3; b.box(wh, X + Math.sin(a) * 2.13, y, 0.3 + Math.cos(a) * 2.13, 1.15, 1.9, 0.08, { ry: a }); b.box(f % 2 ? pane : M(null, 0x24303a, { rough: 0.15, env: 1.4 }), X + Math.sin(a) * 2.17, y, 0.3 + Math.cos(a) * 2.17, 0.9, 1.6, 0.08, { ry: a }); }
@@ -143,7 +143,7 @@ function pokrovskyCathedral(c: StreetCtx) {
     b.box(M('stone', 0x8d8a86, { rough: 0.8 }), 0, 0.5, 0, 19, 1.0, 19); b.box(brick, 0, 6.5, 0, 17.6, 11, 17.6);
     for (const a of [0, 1, 2, 3]) b.at(0, 0, 0, a * PI2, () => {
       for (const q of [-7.7, 7.7]) { b.box(br2, q, 6.6, 8.9, 2.0, 11.4, 0.7); b.box(brick, q, 6.4, 9.3, 1.2, 9, 0.3); } b.shape(brick, [[-5.6, 0], ...archPts(-5.6, 5.6, 0, 4.6, 20), [5.6, 0]], 1.0, 0, 11.2, 8.3); for (const [r, d] of [[5.4, 0.5], [4.7, 0.3]] as const) { const p = archPts(-r, r, 8.4, 8.4 + r * 0.92, 18); for (let i = 0; i < 18; i++) b.tube(i % 2 ? br2 : brick, [p[i][0], p[i][1], 9.0 + d], [p[i + 1][0], p[i + 1][1], 9.0 + d], 0.24, 6); }
-      archWindow(c, 0, 4.2, 9.0, 1.7, 5.6, wh, pane); for (const q of [-2.6, 2.6]) archWindow(c, q, 4.2, 9.0, 1.4, 4.4, wh, pane); for (let q = -8.4; q <= 8.4; q += 0.7) b.box(br2, q, 11.7, 9.05, 0.34, 0.5, 0.4); b.box(brick, 0, 12.15, 8.95, 18.6, 0.4, 0.8);
+      archWindow(c, 0, 4.2, 9.0, 1.7, 5.6, wh, pane); for (const q of [-2.6, 2.6]) archWindow(c, q, 4.2, 9.0, 1.4, 4.4, wh, pane); for (let q = -8.4; q <= 8.4; q += 0.7) b.box(br2, q, 11.7, 9.05, 0.34, 0.5, 0.4); b.box(brick, 0, 12.15, 8.92, 18.6, 0.4, 0.86);
       b.quad(green, [-9.4, 12.3, 9.4], [9.4, 12.3, 9.4], [5.4, 15.2, 5.4], [-5.4, 15.2, 5.4]);
     });
     // Drum with tall windows, dome, gilded top.
@@ -261,7 +261,7 @@ function tramDepot(c: StreetCtx, X: number, Z: number) {
     for (const s of [-1, 1]) b.box(br, s * (W / 2 - 0.3), H / 2, -D / 2, 0.6, H, D); b.box(br, 0, H / 2, -D, W, H, 0.6); b.box(M('snow', 0xf1f5fa, { rough: 0.9 }), 0, H - 0.35, -D / 2, W - 0.4, 0.3, D - 0.6); b.box(dark, 0, H - 0.8, -D / 2, W - 1.2, 0.2, D - 1); b.floor(M('concrete', 0x6f7274, { rough: 0.9 }), -W / 2, -D, W / 2, 0, 0.02);
     for (let i = 0; i <= N; i++) { const x = (i - N / 2) * P; b.box(br, x, H / 2 + 0.2, 0.12, 0.9, H + 0.4, 0.35); b.box(pale, x, H + 0.5, 0.12, 1.15, 0.24, 0.6, { bevel: 0.04 }); b.box(pale, x, 0.25, 0.14, 1.05, 0.7, 0.5, { bevel: 0.03 }); } b.box(pale, 0, H - 0.1, 0.08, W + 0.1, 0.3, 0.34, { bevel: 0.03 }); b.box(pale, 0, H + 2.7, -0.3, W * 0.32 + 0.6, 0.24, 1.0, { bevel: 0.04 });
     gates.forEach((x, i) => {
-      const a = archPts(x - 2.7, x + 2.7, 3.7, 5.42, 14); for (let k = 0; k < 14; k++) b.tube(pale, [a[k][0], a[k][1], 0.04], [a[k + 1][0], a[k + 1][1], 0.04], 0.12, 6); b.box(pale, x, 5.6, 0.12, 0.5, 0.62, 0.3, { bevel: 0.03 }); b.box(lamp(0xffd9a0, 2.4), x, 4.9, -4, 0.3, 0.08, 2.6); b.box(lamp(0xffd9a0, 2), x, 5.9, -14, 0.3, 0.08, 6);
+      const a = archPts(x - 2.7, x + 2.7, 3.7, 5.42, 14); for (let k = 0; k < 14; k++) b.tube(pale, [a[k][0], a[k][1], 0.04], [a[k + 1][0], a[k + 1][1], 0.04], 0.12, 6); b.box(pale, x, 5.6, 0.12, 0.5, 0.62, 0.3, { bevel: 0.03 }); b.box(lamp(0xffd9a0, 2.4), x, 4.9, -4, 0.3, 0.08, 2.6); b.box(lamp(0xffd9a0, 2), x, 5.9, -14, 0.3, 0.08, 6); for (const [y, q] of [[4.92, -5], [4.92, -3], [5.92, -16.5], [5.92, -11.5]]) b.tube(iron, [x, y, q], [x, H - 0.85, q], 0.015, 5);
       for (const s of [-1, 1]) { b.box(iron, x + s * 2.62, 1.95, 1.25, 0.1, 3.8, 2.4); for (const y of [0.7, 1.95, 3.3]) b.box(iron, x + s * 2.56, y, 1.25, 0.06, 0.12, 2.3); b.tube(steel(), [x + s * 0.76, 0.045, -D + 2], [x + s * 0.76, 0.045, 9], 0.045, 5); } if (i !== 1) b.at(x, 0.05, [-8.5, 0, -10, -5.6][i], 0, () => tramCar(c, 13.6, i === 2 ? 0x2f6fa8 : 0xc2352b));
     });
   });
