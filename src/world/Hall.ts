@@ -39,7 +39,7 @@ export function trackBed(b: Builder, x: number, z0: number, z1: number, wallSide
 /** Tunnel outline used both for the portal opening and the lining. */
 export function tunnelOutline(cx: number, clampInner = 0, R = TUNNEL_R): P2[] {
   const out: P2[] = [];
-  const a0 = Math.asin((BED_Y - TUNNEL_Y) / -R);
+  const a0 = Math.asin(Math.min(1, (TUNNEL_Y - BED_Y) / R));
   for (let i = 0; i <= 28; i++) {
     const a = -Math.PI / 2 + (Math.PI / 2 - a0) + ((Math.PI * 2 - 2 * (Math.PI / 2 - a0)) * i) / 28;
     let x = cx + Math.cos(a) * R;
