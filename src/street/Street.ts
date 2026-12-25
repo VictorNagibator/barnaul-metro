@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { Builder, type P2 } from '../gfx/Builder';
 import { M, lamp, steel, darkSteel, glass, blackMat } from '../gfx/materials';
 import { glowTexture } from '../gfx/textures';
-import { logo, mapPoster, panel, poster, textSign } from '../gfx/signs';
+import { panel, poster, textSign } from '../gfx/signs';
 import type { StationInfo } from '../data/network';
 import type { World } from '../core/Physics';
 import { hashStr, rng, pick, type Rng } from '../core/math';
-import { GROUND, STAIR } from '../world/layout';
+import { GROUND } from '../world/layout';
+import { ways } from '../world/ways';
+import { entrance } from './houses';
 import { setWindowGlow, type FacadeStyle } from './facades';
 import { izba, raise, type Look } from './blocks';
 import { frame, inside, place, type Block, type BlockKind, type Place } from './places';
@@ -135,7 +137,7 @@ export class Street {
 
     // ---- ground
     const rects: [number, number, number, number][] = [];
-    for (const s of [1, -1]) rects.push(...around(Math.min(s * ROAD, s * WALK), Z0 - 40, Math.max(s * ROAD, s * WALK), Z1 + 40, [Math.min(s * STAIR.x0, s * STAIR.x1), STAIR.hole, Math.max(s * STAIR.x0, s * STAIR.x1), STAIR.z1]));
+    for (const { s, hole: [a, za, c, zb] } of ways(this.info.id)) rects.push(...around(Math.min(s * ROAD, s * WALK), Z0 - 40, Math.max(s * ROAD, s * WALK), Z1 + 40, [Math.min(s * a, s * c), za, Math.max(s * a, s * c), zb]));
     for (const [x0, z0, x1, z1] of rects) { b.floor(plan.village ? snow : pave, x0, z0, x1, z1, G); world.floor(x0, z0, x1, z1, G, { surface: 'snow' }); }
     b.floor(road, -ROAD, -420, ROAD, plan.roadEnd ?? 280, G - 0.1); if (plan.roadEnd) b.floor(snow, -ROAD, plan.roadEnd, ROAD, 290, G - 0.02); world.floor(-ROAD, Z0 - 40, ROAD, Z1 + 40, G - 0.1, { surface: 'snow' });
     for (const [x0, x1] of [[-420, -WALK], [WALK, 420]]) b.floor(snow, x0, -430, x1, 290, G - 0.015); for (const [z0, z1] of [[-430, Z0 - 40], [Z1 + 40, 290]]) for (const s of [1, -1]) b.floor(snow, Math.min(s * ROAD, s * WALK), z0, Math.max(s * ROAD, s * WALK), z1, G);
@@ -194,18 +196,18 @@ export class Street {
       if (n && ++slice % 12 === 0) await breathe();
     }
     await breathe();
-    this.entrances(ctx); this.furniture(ctx, plan, clear);
+    for (const w of ways(this.info.id)) entrance(ctx, w, this.info.name, (x, z, r2, k) => this.poolAt(b, x, z, r2, k)); this.furniture(ctx, plan, clear);
     await breathe();
     plan.build(ctx);
     await breathe();
 
     // Village streets are lined with solid fences and gates.
-    const homes = pl.blocks.filter((q) => q.kind === 'izba' && Math.abs(q.cx) < 62);
+    const homes = pl.blocks.filter((q) => q.kind === 'izba' && Math.abs(q.cx) < 62), vacant = (x: number, z: number) => plan.empty?.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
     if (homes.length) for (const s of [1, -1]) {
       let col = 0, left = 0, m = M('wood', 0x4d7a72, { rough: 0.85, snow: 0.6 });
       for (let z = Z0 + 4; z < Z1 - 2; z += 2.4) {
         if (left-- <= 0) { left = 5 + Math.floor(r() * 5); col = pick(r, [0x4d7a72, 0x6b5a48, 0x2f7f78, 0x7a4a38, 0x5d7a55, 0x6e7478]); m = M('wood', col, { rough: 0.85, snow: 0.6 }); }
-        const x = s * 33.4; if (!clear(s, z, 1.3) || !free(s * 34.5, z, 1) || !homes.some((q) => Math.sign(q.cx) === s && Math.abs(q.cz - z) < 15)) continue; const gate = left === 2, h = gate ? 2.3 : 1.85; b.box(m, x, G + h / 2, z, gate ? 0.09 : 0.05, h, 2.38); if (gate) { for (const e of [-1.2, 1.2]) b.box(m, x, G + 1.35, z + e, 0.2, 2.7, 0.2); b.box(M('metal', 0x5a4a44, { snow: 1 }), x, G + 2.75, z, 0.8, 0.08, 3.0); } solid(x - 0.1, z - 1.2, x + 0.1, z + 1.2, 2);
+        const x = s * 33.4; if (!clear(s, z, 1.3) || !free(s * 34.5, z, 1) || vacant(s * 34.5, z) || !homes.some((q) => Math.sign(q.cx) === s && Math.abs(q.cz - z) < 15)) continue; const gate = left === 2, h = gate ? 2.3 : 1.85; b.box(m, x, G + h / 2, z, gate ? 0.09 : 0.05, h, 2.38); if (gate) { for (const e of [-1.2, 1.2]) b.box(m, x, G + 1.35, z + e, 0.2, 2.7, 0.2); b.box(M('metal', 0x5a4a44, { snow: 1 }), x, G + 2.75, z, 0.8, 0.08, 3.0); } solid(x - 0.1, z - 1.2, x + 0.1, z + 1.2, 2);
       }
     }
     // Yards: trees wherever the ground is free.
@@ -248,34 +250,6 @@ export class Street {
     b.quad(this.pool, [x - R, y, z + R], [x + R, y, z + R], [x + R, y, z - R], [x - R, y, z - R], 'unit', k);
   }
 
-  /** Glass pavilions over the stairs and the M pylons. */
-  private entrances(c: StreetCtx) {
-    const { b, add, solid } = c, st = steel(), red = M(null, 0xd9372c, { rough: 0.35, snow: 0.8 });
-    for (const s of [1, -1]) {
-      const xa = Math.min(s * STAIR.x0, s * STAIR.x1) - 0.3, xb = Math.max(s * STAIR.x0, s * STAIR.x1) + 0.3, za = STAIR.hole - 0.2, zb = STAIR.z1 - 0.2, H = 3.1;
-      const low = M('stone', 0x8f959a, { rough: 0.6, snow: 0.8 });
-      b.span(low, xa - 0.12, G - 0.1, za - 0.25, xa + 0.12, G + 0.55, zb); b.span(low, xb - 0.12, G - 0.1, za - 0.25, xb + 0.12, G + 0.55, zb); b.span(low, xa, G - 0.1, za - 0.25, xb, G + 0.55, za);
-      const gl = glass(0xb9d6de, 0.2);
-      b.span(gl, xa - 0.02, G + 0.55, za, xa + 0.02, G + H, zb); b.span(gl, xb - 0.02, G + 0.55, za, xb + 0.02, G + H, zb); b.span(gl, xa, G + 0.55, za - 0.12, xb, G + H, za - 0.08);
-      for (let i = 0; i <= 5; i++) { const z = za + ((zb - za) * i) / 5; for (const x of [xa, xb]) b.box(st, x, G + H / 2 + 0.2, z, 0.09, H - 0.4, 0.09); b.box(st, (xa + xb) / 2, G + H, z, xb - xa, 0.14, 0.09); }
-      for (const x of [xa, xb]) { b.span(st, x - 0.05, G + H - 0.08, za, x + 0.05, G + H + 0.06, zb + 0.5); world4(solid, x, za, zb); }
-      b.box(st, (xa + xb) / 2, G + H / 2 + 0.2, za - 0.1, 0.08, H - 0.4, 0.08); solid(xa, za - 0.35, xb, za + 0.05);
-      // Tilted roof slab, red fascia, light strips under it.
-      b.box(red, (xa + xb) / 2, G + H + 0.2, (za + zb) / 2 + 0.45, xb - xa + 1.0, 0.28, zb - za + 1.9, { bevel: 0.05 });
-      for (const x of [xa + 1.2, xb - 1.2]) b.box(this.lampMat, x, G + H + 0.045, (za + zb) / 2 + 0.3, 0.14, 0.03, zb - za);
-      this.poolAt(b, (xa + xb) / 2, zb + 2.4, 5.4, 0.42);
-      add(textSign(5.6, 0.62, this.info.name, { bg: '#d9372c', glow: 1.35, align: 'center' }), (xa + xb) / 2, G + H + 0.72, zb + 0.9); b.box(red, (xa + xb) / 2, G + H + 0.72, zb + 0.84, 5.8, 0.72, 0.1, { bevel: 0.02 });
-      // Pylon with the logo on four sides.
-      const px = s * 18.6, pz = STAIR.z1 + 2.2; b.box(st, px, G + 2.2, pz, 0.2, 4.4, 0.2, { bevel: 0.02 }); b.box(red, px, G + 5.05, pz, 1.42, 1.42, 1.42, { bevel: 0.1 });
-      for (let k = 0; k < 4; k++) { const f = panel(1.2, 1.2, 160, (g, W) => logo(g, W / 2, W / 2, W, '#e0352b'), { glow: 1.9, alpha: true }), a = (k * Math.PI) / 2; add(f, px + Math.sin(a) * 0.72, G + 5.05, pz + Math.cos(a) * 0.72, a); }
-      this.halos.push({ x: px, y: G + 5.05, z: pz, c: new THREE.Color(0.8, 0.1, 0.06), s: 5 }); solid(px - 0.2, pz - 0.2, px + 0.2, pz + 0.2);
-      // Map by the entrance.
-      add(mapPoster(this.info.id, 1.5, 1.05), s * 18.6, G + 1.55, -90 + 0.05, 0); b.box(st, s * 18.6, G + 1.5, -90, 1.6, 1.2, 0.07, { bevel: 0.01 }); for (const q of [-0.76, 0.76]) b.box(st, s * 18.6 + q, G + 1.05, -90, 0.07, 2.1, 0.08); solid(s * 18.6 - 0.85, -90.1, s * 18.6 + 0.85, -89.9, 2);
-      this.walk.push([s * 24, STAIR.z1 + 3]);
-    }
-    function world4(f: StreetCtx['solid'], x: number, z0: number, z1: number) { f(x - 0.16, z0, x + 0.16, z1); }
-  }
-
   /** Lamps, trees, stops, benches, kiosks, traffic lights. */
   private furniture(c: StreetCtx, plan: StreetPlan, clear: (s: number, z: number, m?: number) => boolean) {
     const { b, add, r, solid } = c, st = steel(), dk = darkSteel();
@@ -303,7 +277,7 @@ export class Street {
     // Overhead wires and their posts along the tram lines.
     for (const [i, p] of c.place.trams.entries()) {
       for (let k = 0; k < p.length - 1; k++) b.tube(blackMat(), [p[k][0], G + 5.35, p[k][1]], [p[k + 1][0], G + 5.35, p[k + 1][1]], 0.014, 4); if (i % 2) continue;
-      let run = 0; for (let k = 0; k < p.length - 1; k++) { const [ax, az] = p[k], [bx, bz] = p[k + 1], l = Math.hypot(bx - ax, bz - az); for (; run < l; run += 30) { const t = run / l, x = ax + (bx - ax) * t, z = az + (bz - az) * t, nx = -(bz - az) / l, nz = (bx - ax) / l; if (Math.abs(x) < 14) { b.tube(blackMat(), [-14.4, G + 6.6, z], [14.4, G + 6.6, z], 0.01, 4); continue; } for (const s of [3, -3]) { const px = x + nx * s, pz = z + nz * s; if (Math.abs(px) < 12.6 || Math.abs(px) > 18 && Math.abs(px) < 30 && pz < -80 && pz > -101) continue; b.cyl(dk, px, G + 3.3, pz, 0.12, 0.09, 6.6, 8); b.tube(dk, [px, G + 6.2, pz], [x, G + 5.8, z], 0.03, 5); solid(px - 0.12, pz - 0.12, px + 0.12, pz + 0.12, 3); break; } } run -= l; }
+      let run = 0; for (let k = 0; k < p.length - 1; k++) { const [ax, az] = p[k], [bx, bz] = p[k + 1], l = Math.hypot(bx - ax, bz - az); for (; run < l; run += 30) { const t = run / l, x = ax + (bx - ax) * t, z = az + (bz - az) * t, nx = -(bz - az) / l, nz = (bx - ax) / l; if (Math.abs(x) < 14) { b.tube(blackMat(), [-14.4, G + 6.6, z], [14.4, G + 6.6, z], 0.01, 4); continue; } for (const s of [3, -3]) { const px = x + nx * s, pz = z + nz * s; if (Math.abs(px) < 12.6 || Math.abs(px) > 18 && Math.abs(px) < 30 && pz < -76 && pz > -101) continue; b.cyl(dk, px, G + 3.3, pz, 0.12, 0.09, 6.6, 8); b.tube(dk, [px, G + 6.2, pz], [x, G + 5.8, z], 0.03, 5); solid(px - 0.12, pz - 0.12, px + 0.12, pz + 0.12, 3); break; } } run -= l; }
     }
   }
 

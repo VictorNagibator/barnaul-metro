@@ -6,6 +6,7 @@ import { warmSurfaces } from '../gfx/textures';
 import { LINES, STATIONS, nextStation, type StationId } from '../data/network';
 import { HALL_B, Station } from '../world/Station';
 import { Tunnels } from '../world/Tunnels';
+import { HINT, wayAt } from '../world/ways';
 import { hallRig, transferRig, trainRig, vestRig } from '../world/Rigs';
 import type { Gate } from '../world/Gates';
 import { GROUND, RISE } from '../world/layout';
@@ -332,7 +333,7 @@ export class Game implements Host {
     if (this.zone !== 'vest' && this.zone !== 'transfer' && this.zone !== 'train' && plate !== this.lastPlate) { this.lastPlate = plate; ui.plate(info.name, this.zone === 'street' ? `Выход ${p.x > 0 ? 1 : 2}. ${info.exits[p.x > 0 ? 0 : 1]}` : hall.spec ? info.theme : ''); }
     const w = this.wallet, ticket = w.tickets > 0 || (w.card ?? 0) >= 40;
     if (r) ui.setTask(moving ? 'Едем. Можно сесть или постоять у окна.' : r.state === 'arriving' ? 'Подъезжаем к станции.' : nx ? 'Поезд отправится через несколько секунд.' : 'Поезд дальше не идёт: выйдите на платформу.', moving ? [['F', 'держать, чтобы ускорить']] : []);
-    else if (this.zone === 'street') ui.setTask('Вход в метро под красным навесом со знаком «М».', [['M', 'карта метро'], ['T', 'время суток']]);
+    else if (this.zone === 'street') ui.setTask(`Вход в метро — ${HINT[wayAt(info.id, p.x).house]}. Ищите красный знак «М».`, [['M', 'карта метро'], ['T', 'время суток']]);
     else if (this.zone === 'vest') ui.setTask(p.z > st.layout.gateZ ? 'Эскалатор вниз — к поездам, выход в город — правые турникеты.' : ticket ? 'Приложите билет к турникету слева от будки.' : 'Купите билет в автомате или в кассе.', [['M', 'карта метро']]);
     else ui.setTask(this.zone === 'transfer' ? 'Идите по указателям на другую линию.' : 'Время до поезда — на табло над платформой.', [['M', 'карта метро']]);
     // Departure boards tick once a second.
@@ -342,13 +343,15 @@ export class Game implements Host {
   /** Light, visibility, mirror and sound for the place the camera is in. */
   private draw(dt: number) {
     const st = this.station; if (!st) return;
-    const p = this.player, r = this.riding, cam = this.R.camera, y = p.y, hi = this.hallIndex(), hall = st.halls[hi], under = y > RISE - 0.5 && p.z < -96;
-    const deep = !!r && Math.abs(r.train.wz) > 125, street = !r && (y > RISE + 0.4 && p.z < -84 || under && Math.abs(p.x) > 11 || y > 13);
+    const p = this.player, r = this.riding, cam = this.R.camera, y = p.y, hi = this.hallIndex(), hall = st.halls[hi], under = y > RISE - 0.5 && Math.abs(p.x) > 11.6;
+    const deep = !!r && Math.abs(r.train.wz) > 125, street = !r && (y > RISE + 0.4 && p.z < -84 || under || y > 13);
     const vest = !r && y > 12.4 ? true : !r && (hi === 0 && p.z < 20 || y > 8), hallsOn = !deep && (y < 10.7 || p.z > -73.6);
-    st.street.group.visible = street; st.vest.visible = vest; st.transfer.visible = !deep && st.halls.length > 1 && y < 7 && p.z > -10 && (p.z > 40 || !r);
+    const { shaft } = st.layout, share = shaft.share(p.x, y, p.z), upper = share >= 0.5 ? 1 : 0; st.settle(upper, [this.tunnels.group]);
+    if (this.playing) { cam.position.y += (share - upper) * shaft.dy; cam.position.z += (share - upper) * shaft.dz; }
+    st.street.group.visible = street; st.vest.visible = st.shaft.visible = vest; st.transfer.visible = !deep && st.halls.length > 1 && y < 7 && p.z > -10 && (p.z > 40 || !r);
     st.halls.forEach((h, i) => { h.group.visible = hallsOn && y < 13 && (i === hi || (y > 0.8 && p.z > 44)); });
     this.tunnels.group.visible = y < 9 && (!!r || p.z > -50); this.tunnels.follow(r ? p.z : clamp(p.z, -30, 30)); this.tunnels.dim(r && !st.halls.some((h) => h.group.visible && Math.abs(r.train.wz) < 70) ? 0.36 : 1);
-    for (const t of this.dispatcher.tracks) t.train.group.visible = t.train.present && y < 10.7 && (this.riding === t || !deep && t.train.ox === hall.ox);
+    for (const t of this.dispatcher.tracks) { t.train.group.visible = t.train.present && y < 10.7 && (this.riding === t || !deep && t.train.ox === hall.ox); t.train.group.position.set(t.train.wx, t.train.oy - upper * shaft.dy, t.train.wz - upper * shaft.dz); }
     // Light
     let a: Rig, b: Rig, k = 0; const base = hallRig(hall.spec, hall.ox);
     if (r) { const [lx] = r.train.toLocal(p.x, p.z); a = b = trainRig(r.train.wx, r.train.oy, r.train.wz); if (r.train.door > 0.5 && lx > 0.85) { a = base; k = 1 - smooth(0.9, 1.3, lx) * 0.5; } }
@@ -356,14 +359,16 @@ export class Game implements Host {
     else if (p.z > 43) { a = base; b = transferRig(HALL_B); k = smooth(0.8, 5, y); }
     else { a = base; b = vestRig(st.look); k = smooth(1.5, 9.5, y); }
     this.lights.apply(a, b, k, this.focus.set(p.x, y, p.z));
+    // The middle of a long shaft is far from the lamps of both halls.
+    if (!r && share > 0 && share < 1) this.lights.follow(cam.position, Math.min(1, Math.min(share, 1 - share) * shaft.depth * 0.22));
     this.R.exposure = this.lights.exposure; this.R.bloom = this.lights.bloom; this.R.aoAmount = this.lights.ao;
     this.R.mirrorY = street && y > 12 ? null : r ? (Math.abs(r.train.z) < 60 ? 0 : null) : y > 9 ? RISE : p.z > 43 && y > 2.8 ? 5.4 : 0;
     this.R.gl.shadowMap.needsUpdate = street && this.frames % 2 === 0;
     // Things that move
-    if (vest) st.escalators.update(this.time);
+    if (vest) st.escalators.update(this.time); if (vest || st.transfer.visible) for (const f of st.tick) f(this.time);
     if (hallsOn) for (const f of hall.tick) f(this.time, dt);
     if (street) st.street.update(this.time, dt, cam, p.x, p.z);
-    this.crowd.update(cam, dt, this.R.mirrorY);
+    this.crowd.update(cam, dt, this.R.mirrorY, shaft, upper);
     // Sound
     let near = r; if (!near) { let bd = 1e9; for (const t of this.dispatcher.tracks) if (t.train.present) { const d = this.trackDist(t); if (d < bd) { bd = d; near = t; } } }
     this.vis.d = near ? this.trackDist(near) : 999; this.vis.speed = near ? near.train.speed : 0;

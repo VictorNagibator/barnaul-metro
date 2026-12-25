@@ -1,12 +1,20 @@
 /** Minimal collision world: axis-aligned boxes for walls, rectangles and ramps for floors. */
+import type { Lane, Ramp } from '../world/ramp';
+
 export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; on: boolean }
 export interface Floor {
   x0: number; z0: number; x1: number; z1: number;
   /** Heights at the start and end of the slope axis. */
   y0: number; y1: number; axis: 'x' | 'z';
-  /** Belt speed along Z, m/s (escalators). */
+  /** Belt speed along the axis, m/s (escalators and moving walkways). */
   belt: number;
   surface: Surface;
+  /** The plan shows this slope k times shorter than it is: movement along it slows down by the same factor. */
+  k: number;
+  /** The escalator this floor belongs to, or the depth of its fixed steps. */
+  lane?: Lane; ramp?: Ramp; tread?: number;
+  /** Any other shape: height at a point for someone at height y, or null beside it. */
+  shape?: (x: number, z: number, y: number) => number | null;
 }
 export type Surface = 'stone' | 'snow' | 'metal' | 'train';
 
@@ -34,7 +42,7 @@ export class World {
     this.prisms.push({ p, y0, y1, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
   }
   floor(x0: number, z0: number, x1: number, z1: number, y0: number, o: Partial<Floor> = {}): Floor {
-    const f: Floor = { x0, z0, x1, z1, y0, y1: y0, axis: 'z', belt: 0, surface: 'stone', ...o };
+    const f: Floor = { x0, z0, x1, z1, y0, y1: y0, axis: 'z', belt: 0, surface: 'stone', k: 1, ...o };
     this.floors.push(f);
     return f;
   }
@@ -49,7 +57,7 @@ export class World {
     let best: Floor | null = null, by = -Infinity;
     for (const f of this.floors) {
       if (x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1) continue;
-      const h = this.heightOn(f, x, z);
+      const h = f.shape ? f.shape(x, z, y) : this.heightOn(f, x, z); if (h === null) continue;
       if (h <= y + STEP && h > by) { by = h; best = f; }
     }
     return best ? { y: by, floor: best } : null;

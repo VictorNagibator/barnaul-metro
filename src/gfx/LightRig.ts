@@ -75,6 +75,10 @@ export class LightRig {
     this.bloom = lerp(a.bloom, b.bloom, t);
     this.ao = lerp(a.ao, b.ao, t);
   }
+  /** Two lamps that move along with the camera on a slope. */
+  follow(c: THREE.Vector3, k: number) {
+    this.points.forEach((p, i) => { const e = i ? 1 : -1; p.position.set(0, c.y + 1.3 - e * 2.9, c.z + e * 5); p.color.setHex(0xfff0dc); p.distance = 17; p.intensity = lerp(p.intensity, 26, k); });
+  }
 }
 
 /** Small room with light strips: the source of highlights on metal and glass. */

@@ -22,6 +22,8 @@ export class Player implements Body {
     this.yaw -= dx * k; this.pitch = clamp(this.pitch - dy * k, -1.45, 1.45);
   }
   place(x: number, y: number, z: number, yaw: number) { this.x = x; this.y = this.eye = y; this.z = z; this.yaw = yaw; this.pitch = 0; this.vx = this.vz = this.vy = 0; this.seat = null; this.eyeH = EYE; }
+  /** Standing on something that carries people. */
+  belt = false;
   get moving() { return Math.hypot(this.vx, this.vz) > 0.4; }
 
   /** only: collide with these boxes alone (inside a moving train). */
@@ -37,9 +39,9 @@ export class Player implements Body {
     this.vx = damp(this.vx, tx, a, dt); this.vz = damp(this.vz, tz, a, dt);
     const g0 = world.ground(this.x, this.z, this.y);
     // Move in short steps so that thin walls hold at low frame rates.
-    const mx = this.vx * dt, mz = this.vz * dt + (g0 && Math.abs(g0.y - this.y) < 0.1 ? g0.floor.belt * dt : 0), n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / 0.12));
+    const on = g0 && Math.abs(g0.y - this.y) < 0.1 ? g0.floor : null, bx = on?.axis === 'x', mx = (this.vx + (on && bx ? on.belt : 0)) * dt, mz = (this.vz / (on?.k ?? 1) + (on && !bx ? on.belt : 0)) * dt, n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / 0.12));
     for (let i = 0; i < n; i++) { this.x += mx / n; this.z += mz / n; if (only) resolveOnly(world, only, this); else world.resolve(this, 0.28); }
-    const g = world.ground(this.x, this.z, this.y);
+    const g = world.ground(this.x, this.z, this.y); this.belt = !!g?.floor.belt;
     if (g && this.y - g.y < 0.35) { this.y = g.y; this.vy = 0; this.surface = g.floor.surface; } else if (g) { this.vy -= 15 * dt; this.y = Math.max(g.y, this.y + this.vy * dt); }
     this.eye = damp(this.eye, this.y, 16, dt); if (Math.abs(this.eye - this.y) > 0.8) this.eye = this.y;
     const v = Math.hypot(this.vx, this.vz); this.bobK = damp(this.bobK, Math.min(1, v / 3), 8, dt); this.bob += v * dt * 2.15; this.stride += v * dt;

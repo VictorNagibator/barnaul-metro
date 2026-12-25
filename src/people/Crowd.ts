@@ -1,4 +1,5 @@
 /** Draws the passengers. Bone matrices and colours sit in two textures, so a whole crowd is a few dozen draw calls. */
+import type { Shaft } from '../world/layout';
 import * as THREE from 'three';
 import { glowTexture } from '../gfx/textures';
 import { pick, type Rng } from '../core/math';
@@ -166,7 +167,7 @@ export class Crowd {
     let worn = 0; const on = (o: Opt, p: number) => { if (m.has.has(o) && r() < p) worn |= 1 << o; };
     on(Opt.Hat, staff ? 1 : 0.74); on(Opt.Scarf, 0.75); on(Opt.Bag, 0.6); on(Opt.Pack, 0.6); worn |= 1 << Opt.HoodDown; if (!(worn & (1 << Opt.Hat))) worn |= 1 << Opt.Bare;
     const p: Person = {
-      id, model: m, rig: new Rig(m, r()), scale: 0.975 + r() * 0.05, x: 0, y: 0, z: 0, ry: 0, pace: 0, sit: 0, seat: 0.45, act: Act.Free, look: null, reach: null, talking: false, bag: !!(worn & (1 << Opt.Bag)), step: null, shadow: true, alive: true, worn, lag: 1,
+      id, model: m, rig: new Rig(m, r()), scale: 0.975 + r() * 0.05, x: 0, y: 0, z: 0, ry: 0, dy: 0, dz: 0, pace: 0, sit: 0, seat: 0.45, act: Act.Free, look: null, reach: null, talking: false, bag: !!(worn & (1 << Opt.Bag)), step: null, shadow: true, alive: true, worn, lag: 1,
     };
     // Kind of front: zip, buttons or an open uniform with a shirt.
     this.pal[(id * Col.Width + Col.State) * 4 + 3] = staff === 's-cashier' ? 3 : ['m-office', 'm-old', 'w-wool', 'w-old', 'w-shawl', 's-guard'].includes(m.name) ? 2 : 1;
@@ -180,21 +181,23 @@ export class Crowd {
 
   private m = new THREE.Matrix4(); private frustum = new THREE.Frustum(); private ball = new THREE.Sphere(new THREE.Vector3(), 1.15);
   /** Poses whoever is in view and sorts people into detailed and distant ones. mirrorY: height of a reflecting floor. */
-  update(camera: THREE.PerspectiveCamera, dt: number, mirrorY: number | null) {
+  /** upper: the camera is in the upper half of the station, which then stays in place while the platforms move away. */
+  update(camera: THREE.PerspectiveCamera, dt: number, mirrorY: number | null, shaft: Shaft, upper: number) {
     const e = this.m.elements, cam = camera.position; let ns = 0;
     camera.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth); this.m.identity();
     for (const s of this.sets.values()) { s.near.n = s.far.n = s.tiny.n = 0; if (s.hair) s.hair.n = 0; }
     for (const p of this.people) {
       p.lag = Math.min(0.25, p.lag + dt);
-      const d = Math.hypot(p.x - cam.x, p.y + 1 - cam.y, p.z - cam.z); if (Math.abs(p.y - cam.y) > 24 || d > 110) continue;
-      this.ball.center.set(p.x, p.y + 0.95, p.z); let seen = this.frustum.intersectsSphere(this.ball);
-      if (!seen && mirrorY !== null) { this.ball.center.y = 2 * mirrorY - p.y - 0.95; seen = this.frustum.intersectsSphere(this.ball); }
+      const share = shaft.share(p.x, p.y, p.z) - upper, y = p.y + (p.dy = share * shaft.dy), z = p.z + (p.dz = share * shaft.dz);
+      const d = Math.hypot(p.x - cam.x, y + 1 - cam.y, z - cam.z); if (Math.abs(y - cam.y) > 34 || d > 110) continue;
+      this.ball.center.set(p.x, y + 0.95, z); let seen = this.frustum.intersectsSphere(this.ball);
+      if (!seen && mirrorY !== null) { this.ball.center.y = 2 * mirrorY - y - 0.95; seen = this.frustum.intersectsSphere(this.ball); }
       if (!seen) continue;
       p.rig.update(p, p.lag, this.pose, p.id * BONES * 12); p.lag = 0;
       // The phone comes out with the pose; a bag goes under the seat.
       this.pal.set([(p.act === Act.Phone ? p.worn | (1 << Opt.Phone) : p.worn) & (p.sit > 0.5 ? ~(1 << Opt.Bag) : -1), p.rig.blink, p.rig.mouth], (p.id * Col.Width + Col.State) * 4);
       const s = this.sets.get(p.model)!; if (d < this.detail) { s.near.add(p.id); s.hair?.add(p.id); } else (d < this.distant ? s.far : s.tiny).add(p.id);
-      if (p.shadow && p.sit < 0.5) { e[0] = e[10] = 0.95; e[12] = p.x; e[13] = p.y + 0.012; e[14] = p.z; this.shadows.setMatrixAt(ns++, this.m); }
+      if (p.shadow && p.sit < 0.5) { e[0] = e[10] = 0.95; e[12] = p.x; e[13] = y + 0.012; e[14] = z; this.shadows.setMatrixAt(ns++, this.m); }
     }
     this.poseT.needsUpdate = this.palT.needsUpdate = true;
     for (const s of this.sets.values()) { s.near.flush(); s.far.flush(); s.tiny.flush(); s.hair?.flush(); }

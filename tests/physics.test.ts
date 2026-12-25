@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/core/Physics';
 import { Player } from '../src/core/Player';
-import { stairY } from '../src/world/Vestibule';
-import { ESC_Z0, ESC_Z1, GROUND, RISE, STAIR, escalatorY } from '../src/world/layout';
+import { SPIRAL, spiralAt, spiralFloor, ways } from '../src/world/ways';
+import type { StationId } from '../src/data/network';
+import { STATIONS } from '../src/data/network';
+import { ESC_Z0, ESC_Z1, GROUND, RISE, escalatorY } from '../src/world/layout';
 
 const walk = (p: Player, w: World, sec: number, key = 'KeyW', fps = 30) => { p.keys.add(key); for (let i = 0; i < sec * fps; i++) p.update(1 / fps, w, null, false); p.keys.clear(); };
 
@@ -19,6 +21,16 @@ describe('physics', () => {
 
 describe('levels', () => {
   it('joins stairs and escalators to the floors they connect', () => {
-    expect(escalatorY(ESC_Z0)).toBe(0); expect(escalatorY(ESC_Z1)).toBeCloseTo(RISE, 5); expect(stairY(STAIR.z0)).toBe(RISE); expect(stairY(STAIR.z1)).toBeCloseTo(GROUND, 2);
+    expect(escalatorY(ESC_Z0)).toBe(0); expect(escalatorY(ESC_Z1)).toBeCloseTo(RISE, 5);
+  });
+  it('leads the round stairs from the underpass to the street without a jump', () => {
+    for (const s of [1, -1]) {
+      const f = spiralFloor(s); let y = RISE;
+      for (let a = 0; a <= SPIRAL.turn; a += 0.02) { const p = spiralAt(s, a, 1.8), h = f(p.x, p.z, y); expect(h).not.toBeNull(); expect(Math.abs(h! - y)).toBeLessThan(0.1); y = h!; }
+      expect(y).toBeCloseTo(GROUND, 2);
+    }
+  });
+  it('keeps every door outside the hole it leads to', () => {
+    for (const id of Object.keys(STATIONS) as StationId[]) for (const w of ways(id)) { const [x0, z0, x1, z1] = w.hole, [a, c, d, e] = w.keep; expect(w.door.z === z0 || w.door.z === z1).toBe(true); expect(a <= x0 && c <= z0 && d >= x1 && e >= z1).toBe(true); expect(w.gap[0] >= x0 && w.gap[1] <= x1).toBe(true); }
   });
 });

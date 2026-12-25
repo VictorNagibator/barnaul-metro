@@ -8,6 +8,8 @@ export const enum Act { Free, Phone, Pockets, Cross, Strap, Rail, Touch, Tap, Ta
 export interface Posed {
   model: Model; scale: number;
   x: number; y: number; z: number; ry: number;
+  /** Where the figure is shown relative to its place on the plan. */
+  dy: number; dz: number;
   /** Walking speed that the legs show, m/s. */
   pace: number;
   /** 1 while sitting; seat is the height of the seat above the feet. */
@@ -215,7 +217,7 @@ export class Rig {
     euler(yaw, 0, o.ry, 0);
     for (let b = 0; b < BONES; b++) {
       const [x, y, z, q] = mul(qc, yaw, w[b]), r = at + b * 12, X = j[b * 3], Y = j[b * 3 + 1], Z = j[b * 3 + 2], px = P[b * 3] * S, py = P[b * 3 + 1] * S, pz = P[b * 3 + 2] * S;
-      const m = [1 - 2 * (y * y + z * z), 2 * (x * y - z * q), 2 * (x * z + y * q), 2 * (x * y + z * q), 1 - 2 * (x * x + z * z), 2 * (y * z - x * q), 2 * (x * z - y * q), 2 * (y * z + x * q), 1 - 2 * (x * x + y * y)], T = [o.x + px * cy + pz * sy, o.y + py, o.z - px * sy + pz * cy];
+      const m = [1 - 2 * (y * y + z * z), 2 * (x * y - z * q), 2 * (x * z + y * q), 2 * (x * y + z * q), 1 - 2 * (x * x + z * z), 2 * (y * z - x * q), 2 * (x * z - y * q), 2 * (y * z + x * q), 1 - 2 * (x * x + y * y)], T = [o.x + px * cy + pz * sy, o.y + o.dy + py, o.z + o.dz - px * sy + pz * cy];
       for (let a = 0; a < 3; a++) { const A = m[a * 3] * S, B = m[a * 3 + 1] * S, C = m[a * 3 + 2] * S; out[r + a * 4] = A; out[r + a * 4 + 1] = B; out[r + a * 4 + 2] = C; out[r + a * 4 + 3] = T[a] - A * X - B * Y - C * Z; }
     }
   }

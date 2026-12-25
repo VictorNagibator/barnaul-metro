@@ -6,9 +6,11 @@ import type { Track } from '../train/Dispatcher';
 import type { Slot } from '../train/Train';
 import type { Gate } from '../world/Gates';
 import { STRAPS } from '../train/CarModel';
-import { stepHeight } from '../world/Escalators';
-import { ESC_Z0, ESC_Z1, GROUND, RISE, STAIR, clerk, escalatorY, front, type Lane, type Spot } from '../world/layout';
-import { treadY } from '../world/Vestibule';
+import { footOnBelt, footOnStairs, rampY, stepCentre, type Lane } from '../world/ramp';
+import { CHANGE } from '../world/passages';
+import { changeLanes } from '../world/Vestibule';
+import { SPIRAL, spiralAt, streetLanes, wayAt } from '../world/ways';
+import { ESC_Z0, ESC_Z1, GROUND, RISE, clerk, front, type Spot } from '../world/layout';
 import { EDGE } from '../world/parts';
 import { clamp, damp, pick, rng } from '../core/math';
 import { isTerminal, type LineId, type Dir } from '../data/network';
@@ -115,30 +117,46 @@ export class Director {
     return near === undefined ? pick(this.r, free) : free.sort((a, b) => Math.abs(a.z - near) - Math.abs(b.z - near))[0];
   }
   /** Escalator way: stands on the right, walks on the left. */
+  private shaft(a: Agent, down: boolean): Way[] {
+    const free = this.st.layout.lanes.filter((q) => q.belt > 0 === down); if (free.length) return this.belt(a, pick(this.r, free), down);
+    const x = (down ? -1 : 1) * (0.8 + this.r() * 1.9), w: Way[] = [{ x, z: ESC_Z1 - 1.6 }, { x, z: ESC_Z0 + 1.6 }]; return down ? w : w.reverse();
+  }
   private belt(a: Agent, l: Lane, down: boolean): Way[] {
     const right = down ? -1 : 1, x = l.x + (a.hurry ? -right : right) * 0.26; a.lane = l;
     return down ? [{ x, z: ESC_Z1 - 2.3, r: 0.4 }, { x, z: ESC_Z1 - 0.4, r: 0.3, lane: l }, { x, z: ESC_Z0 + 2.6, r: 0.5 }] : [{ x, z: ESC_Z0 + 2.4, r: 0.4 }, { x, z: ESC_Z0 + 0.4, r: 0.3, lane: l }, { x, z: ESC_Z1 - 2.6, r: 0.5 }];
   }
   /** From the ticket hall down to the platform of a line. */
   private descend(a: Agent, line: LineId): Way[] {
-    const GATE_Z = this.st.layout.gateZ, g = pick(this.r, this.st.gates.list.filter((q) => q.kind === 'in')), l = pick(this.r, this.st.layout.lanes.filter((q) => q.belt > 0));
-    const w: Way[] = [{ x: g.x, z: GATE_Z - 1.7, r: 0.3 }, { x: g.x, z: GATE_Z - 0.78, gate: g, r: 0.16 }, { x: g.x, z: GATE_Z + 1.6 }, ...this.belt(a, l, true), { x: l.x * 0.7, z: -43 }];
+    const GATE_Z = this.st.layout.gateZ, g = pick(this.r, this.st.gates.list.filter((q) => q.kind === 'in')), way = this.shaft(a, true);
+    const w: Way[] = [{ x: g.x, z: GATE_Z - 1.7, r: 0.3 }, { x: g.x, z: GATE_Z - 0.78, gate: g, r: 0.16 }, { x: g.x, z: GATE_Z + 1.6 }, ...way, { x: way[1].x * 0.7, z: -43 }];
     return this.hallX(line) ? [...w, ...this.cross(1)] : w;
   }
   /** Interchange passage; way = 1 from the first hall to the second. */
   private cross(way: 1 | -1): Way[] {
     // Everybody keeps to the right.
     const a = way > 0 ? 0 : HALL_B, b = HALL_B - a, o = 1.9, z = 60.6 + way * 1.1;
-    return [{ x: a - o, z: 30 }, { x: a - o, z: 44 }, { x: a - o, z: 58.6 }, { x: a + way * 3, z }, { x: b - way * 3, z }, { x: b + o, z: 58.6 }, { x: b + o, z: 44 }, { x: b + o, z: 38 }];
+    const mid: Way[] = [{ x: a + way * 3, z }, { x: b - way * 3, z }];
+    if (CHANGE[this.st.info.id] === 'palace') {
+      const up = changeLanes(a)[0], down = changeLanes(b)[1], { z0, z1 } = up.ramp, h = this.r() < 0.25 ? -0.26 : 0.26, xu = up.x - h, xd = down.x + h;
+      return [{ x: a - o, z: 30 }, { x: xu, z: z0 - 2.4, r: 0.4 }, { x: xu, z: z0 - 0.4, r: 0.3, lane: up }, { x: xu, z: z1 + 2.8 }, ...mid, { x: xd, z: z1 + 2.5 }, { x: xd, z: z1 + 0.4, r: 0.3, lane: down }, { x: xd, z: z0 - 2.4, r: 0.5 }, { x: b + o, z: 38 }];
+    }
+    return [{ x: a - o, z: 30 }, { x: a - o, z: 44 }, { x: a - o, z: 58.6 }, ...mid, { x: b + o, z: 58.6 }, { x: b + o, z: 44 }, { x: b + o, z: 38 }];
   }
   private ascend(a: Agent, line: LineId): Way[] {
-    const g = pick(this.r, this.st.gates.list.filter((q) => q.kind === 'out')), GATE_Z = this.st.layout.gateZ, l = pick(this.r, this.st.layout.lanes.filter((q) => q.belt < 0)), side = this.r() < 0.5 ? 1 : -1, o = 1.5 + this.r() * 0.6;
-    const w: Way[] = [{ x: l.x * 0.7, z: -40 }, ...this.belt(a, l, false), { x: g.x, z: GATE_Z + 1.6 }, { x: g.x, z: GATE_Z + 0.7, gate: g, r: 0.2 }, { x: g.x, z: GATE_Z - 1.6 }, { x: 2.2, z: -95.6 }, { x: 2.2, z: -98.4 }, ...this.stairs(side, o, true)];
+    const g = pick(this.r, this.st.gates.list.filter((q) => q.kind === 'out')), GATE_Z = this.st.layout.gateZ, way = this.shaft(a, false), side = this.r() < 0.5 ? 1 : -1, o = 1.5 + this.r() * 0.6;
+    const w: Way[] = [{ x: way[0].x * 0.7, z: -40 }, ...way, { x: g.x, z: GATE_Z + 1.6 }, { x: g.x, z: GATE_Z + 0.7, gate: g, r: 0.2 }, { x: g.x, z: GATE_Z - 1.6 }, { x: 2.2, z: -95.6 }, { x: 2.2, z: -98.4 }, ...this.stairs(a, side, o, true)];
     return this.hallX(line) ? [...this.cross(-1), ...w] : w;
   }
-  private stairs(side: number, o: number, up: boolean): Way[] {
-    const x = side * 24 + (up ? -1 : 1) * o, z = this.aisle(up ? side : -side), w = [{ x: side * 20.6, z }, { x, z: STAIR.z0 - 0.8, r: 0.5 }, { x, z: STAIR.z1 + 0.6 }, { x, z: STAIR.z1 + 4 }, { x: side * 18, z: -40 - this.r() * 30 }];
-    return up ? w : w.reverse();
+  /** Between the underpass and the street on one side of the avenue; everybody keeps to the right. */
+  private stairs(a: Agent | null, side: number, o: number, up: boolean): Way[] {
+    const w = wayAt(this.st.info.id, side), c = side * w.door.x, e = w.door.e, t = up ? -1 : 1, z = this.aisle(up ? side : -side), far: Way = { x: side * 18, z: -40 - this.r() * 30 };
+    let p: Way[];
+    if (w.kind === 'escalator') { const l = streetLanes(w)[up ? 0 : 1], x = l.x + (a?.hurry ? -t : t) * 0.26, { z0, z1 } = l.ramp; p = up ? [{ x, z: z0 - 2.4, r: 0.4 }, { x, z: z0 - 0.4, r: 0.3, lane: l }, { x, z: z1 + 2.6 }] : [{ x, z: z0 - 2.5 }, { x, z: z1 - 0.4 }, { x, z: z1 + 0.4, r: 0.3, lane: l }, { x, z: z1 + 2.2, r: 0.4 }]; }
+    else if (w.kind === 'back') { const x1 = side * 22.42 + t * 0.6, x2 = side * 25.58 - t * 0.6; p = [{ x: x1, z: -97.9, r: 0.4 }, { x: x1, z: -90.6, r: 0.4 }, { x: x2, z: -90.5, r: 0.4 }, { x: x2, z: -98, r: 0.4 }]; }
+    else if (w.kind === 'spiral') { const r = t * side < 0 ? 1.35 : 2.3; p = [{ x: side * (24 - t * side * 0.7), z: -97.9, r: 0.4 }]; for (let q = 0.15; q < SPIRAL.turn; q += 0.42) p.push({ ...spiralAt(side, q, r), r: 0.4 }); p.push({ x: side * 24, z: -86.6 }); }
+    else { const x = c + t * o; p = [{ x, z: -97.8, r: 0.5 }, { x, z: w.door.z + 0.6 }]; }
+    const out = p[p.length - 1], path = [{ x: side * 20.6, z }, ...p, { x: out.x, z: w.door.z + e * 4 }, ...(e < 0 ? [{ x: side * 18.4, z: w.door.z - 3 }] : []), far];
+    return up ? path : path.reverse();
   }
 
   /** Right-hand side of the underpass for those walking towards +x or -x. */
@@ -161,14 +179,14 @@ export class Director {
   // ---------- population
   private inbound(tracks: Track[], anywhere: boolean) {
     const open = tracks.filter((t) => this.boards(t) && this.count(key(t.line, t.dir)) < 11); if (!open.length) return;
-    const t = pick(this.r, open), side = this.r() < 0.5 ? 1 : -1, s = this.stairs(side, 1.5 + this.r() * 0.6, false);
+    const t = pick(this.r, open), side = this.r() < 0.5 ? 1 : -1, o = 1.5 + this.r() * 0.6;
     let a: Agent | null;
     if (anywhere) {
       const at = pick(this.r, [{ x: side * 6, y: RISE, z: -99 }, { x: -2, y: RISE, z: -95 }, { x: -3.5, y: RISE, z: this.st.layout.gateZ - 3 }, { x: -2.6, y: 0, z: -43 }, { x: -2, y: 0, z: -36 }]); a = this.make(at.x + (this.r() - 0.5) * 2, at.y, at.z + (this.r() - 0.5) * 1.5); if (!a) return;
       if (at.y) this.toHall(a, t); else { a.path = this.hallX(t.line) ? this.cross(1) : []; this.toPlatform(a, t); }
     } else {
-      const from = this.outOfSight(s[0], side); a = this.make(from.x, GROUND, from.z); if (!a) return;
-      a.path = [...this.around(a.p, s[1]), ...s.slice(2), { x: side * 6, z: s[3].z }, { x: -2.2, z: -98.6 }]; a.mode = 'walk'; a.track = key(t.line, t.dir); const b = a; a.done = () => this.toHall(b, t);
+      const from = this.outOfSight({ x: side * 18, z: -40 - this.r() * 30 }, side); a = this.make(from.x, GROUND, from.z); if (!a) return; const s = this.stairs(a, side, o, false);
+      a.path = [...this.around(a.p, s[1]), ...s.slice(2), { x: side * 6, z: s[s.length - 1].z }, { x: -2.2, z: -98.6 }]; a.mode = 'walk'; a.track = key(t.line, t.dir); const b = a; a.done = () => this.toHall(b, t);
     }
     a.track = key(t.line, t.dir); a.mode = 'walk';
   }
@@ -198,7 +216,7 @@ export class Director {
   }
   /** Friends who stopped for a chat in the ticket hall and by the entrance. */
   private talkers() {
-    const spots: [number, number, number][] = [[-5.6, RISE, -93.6]]; for (const s of [-1, 1]) if (this.r() < 0.7) spots.push([s * 19.2, GROUND, -78 + this.r() * 4]);
+    const spots: [number, number, number][] = [[-5.6, RISE, -93.6]]; for (const s of [-1, 1]) if (this.r() < 0.7) spots.push([s * 17.4, GROUND, -76 + this.r() * 4]);
     for (const [x, y, z] of spots) {
       const q = this.r() * 6.28, a = this.make(x, y, z), b = this.make(x + Math.sin(q) * 0.85, y, z + Math.cos(q) * 0.85); if (!a || !b) continue; this.pair(a, b);
     }
@@ -211,9 +229,9 @@ export class Director {
 
   /** Walk around the entrance pavilion instead of falling down its stairs. */
   private around(p: { x: number; z: number }, to: Way): Way[] {
-    const s = Math.sign(p.x) || 1, hits = (a: { x: number; z: number }, b: { x: number; z: number }) => { for (let i = 0; i <= 40; i++) { const x = (a.x + ((b.x - a.x) * i) / 40) * s, z = a.z + ((b.z - a.z) * i) / 40; if (x > 20 && x < 28 && z > -97 && z < -83.5) return true; } return false; };
+    const s = Math.sign(p.x) || 1, [x0, z0, x1, z1] = wayAt(this.st.info.id, s).keep, hits = (a: { x: number; z: number }, b: { x: number; z: number }) => { for (let i = 0; i <= 40; i++) { const x = (a.x + ((b.x - a.x) * i) / 40) * s, z = a.z + ((b.z - a.z) * i) / 40; if (x > x0 && x < x1 && z > z0 && z < z1) return true; } return false; };
     if (!hits(p, to)) return [to];
-    const c: Way[] = [[19.2, -82], [28.8, -82], [19.2, -98], [28.8, -98]].map(([x, z]) => ({ x: x * s, z }));
+    const c: Way[] = [[x0 - 0.8, z1 + 1], [x1 + 0.8, z1 + 1], [x0 - 0.8, z0 - 1], [x1 + 0.8, z0 - 1]].map(([x, z]) => ({ x: x * s, z }));
     for (const q of c) if (!hits(p, q) && !hits(q, to)) return [q, to];
     for (const q of c) for (const k of c) if (q !== k && !hits(p, q) && !hits(q, k) && !hits(k, to)) return [q, k, to];
     return [];
@@ -374,10 +392,10 @@ export class Director {
   /** One step along the way: steering, escalators, stairs and gates. */
   private go(a: Agent, w: Way, dt: number, list: Agent[], tracks: Track[]) {
     const p = a.p, dx = w.x - p.x, dz = w.z - p.z, d = Math.hypot(dx, dz), world = this.st.world;
-    const g = world.ground(p.x, p.z, p.y + 0.1), belt = g?.floor.belt ?? 0; p.step = null;
-    if (belt) { this.belted(a, w, belt, dt, list); return; }
+    const g = world.ground(p.x, p.z, p.y + 0.1), on = g?.floor, k = on?.k ?? 1; p.step = null;
+    if (on?.lane) { this.belted(a, w, on.lane, dt, list); return; }
     if (p.act === Act.Rail) { p.act = Act.Free; p.reach = null; }
-    if (g && g.floor.y0 !== g.floor.y1) p.step = Math.abs(p.x) > 20 && p.y > 9 ? treadY : null;
+    if (on?.ramp && on.tread) p.step = footOnStairs(on.ramp, on.tread, p.y, p.z);
 
     if (w.gate && !w.gate.passable) {
       if (d < 0.62 && w.gate.kind === 'in') { p.act = Act.Tap; a.hand.x = w.gate.x - 0.475; a.hand.y = RISE + 1.05; a.hand.z = this.st.layout.gateZ - 0.36; p.reach = a.hand; this.gaze(a, a.hand.x, a.hand.y, a.hand.z); }
@@ -394,7 +412,7 @@ export class Director {
     else if (a.mate?.mode === 'follow') { const m = a.mate.p; if (Math.hypot(m.x - p.x, m.z - p.z) > 1.8) sp *= 0.5; }
     if (a.mode === 'queue') sp = Math.min(sp, 0.35 + d * 1.6);
     // Leave room on the step in front before getting on.
-    if (w.lane && d < 0.75) for (const o of list) if (o !== a && Math.abs(o.p.x - w.x) < 0.3 && Math.abs(o.p.z - w.z) < 0.95 && (o.p.z - p.z) * w.lane.belt > 0.05) { sp = 0; a.stuck = 0; break; }
+    if (w.lane && d < 0.75) for (const o of list) if (o !== a && Math.abs(o.p.x - w.x) < 0.3 && Math.abs(o.p.z - w.z) < 0.4 + 0.55 / w.lane.ramp.k && (o.p.z - p.z) * w.lane.belt > 0.05) { sp = 0; a.stuck = 0; break; }
     if (a.ghost <= 0) {
       // Steer around others, wait behind a queue.
       for (const o of list) if (o !== a && o !== a.mate && Math.abs(o.p.y - p.y) < 1 && o.mode !== 'ride') {
@@ -407,28 +425,29 @@ export class Director {
       const qx = this.eye.x - p.x, qz = this.eye.z - p.z, qd = Math.hypot(qx, qz);
       if (qd < 1.2 && Math.abs(this.eye.y - p.y) < 1) { const f = (qx * ux + qz * uz) / (qd || 1); if (f > 0.6) sp *= clamp((qd - 0.5) / 0.6, 0.05, 1); ux -= (qx / (qd || 1)) * 0.6; uz -= (qz / (qd || 1)) * 0.6; }
     }
-    const ul = Math.hypot(ux, uz) || 1, x0 = p.x, z0 = p.z; p.x += (ux / ul) * sp * dt; p.z += (uz / ul) * sp * dt;
+    const ul = Math.hypot(ux, uz) || 1, x0 = p.x, z0 = p.z; p.x += ((ux / ul) * sp + (on?.belt ?? 0)) * dt; p.z += ((uz / ul) * sp * dt) / k;
     if (a.ghost <= 0 && !w.gate && !a.train && a.exit === null) world.resolve(p, 0.2);
     if (a.exit !== null && Math.abs(p.x - this.hallX(this.st.info.lines[Math.abs(p.x) > HALL_B / 2 ? 1 : 0])) < EDGE - 0.6) a.exit = null;
     a.ghost = Math.max(0, a.ghost - dt); a.stuck += dt; if (a.stuck > 1.6) { if (Math.abs(a.last - d) < 0.35 && a.mode !== 'follow' && a.mode !== 'queue') { if (a.mode === 'stroll') this.nextStroll(a); else a.ghost = 2.4; } a.last = d; a.stuck = 0; }
     if (g) p.y = damp(p.y, g.y, 14, dt);
     // The legs show the real speed; on slow shuffles the body keeps its direction.
-    const v = Math.hypot(p.x - x0, p.z - z0) / dt; p.pace = damp(p.pace, v < 0.08 ? 0 : v, 9, dt);
+    const v = Math.hypot(p.x - x0 - (on?.belt ?? 0) * dt, (p.z - z0) * k) / dt; p.pace = damp(p.pace, v < 0.08 ? 0 : v, 9, dt);
     if (v > 0.12) p.ry = turn(p.ry, a.mode === 'follow' && d < 0.4 ? a.mate!.p.ry : Math.atan2(p.x - x0, p.z - z0), 6 * dt);
   }
 
   /** On the escalator: right side stands with a hand on the rail, left side walks. */
-  private belted(a: Agent, w: Way, belt: number, dt: number, list: Agent[]) {
-    const p = a.p, e = Math.sign(belt), l = this.st.layout.lanes.reduce((q, k) => (Math.abs(k.x - p.x) < Math.abs(q.x - p.x) ? k : q)), off = p.x - l.x, right = off * -e > 0;
+  private belted(a: Agent, w: Way, l: Lane, dt: number, list: Agent[]) {
+    const p = a.p, r = l.ramp, belt = l.belt, e = Math.sign(belt), off = p.x - l.x, right = off * -e > 0, y = (z: number) => rampY(r, z);
     if (a.path[0]?.lane) a.path.shift();
-    let walk = a.hurry && !right ? 0.72 : 0; if (walk) for (const o of list) if (o !== a && Math.abs(o.p.x - p.x) < 0.35 && Math.abs(o.p.y - p.y) < 1) { const q = (o.p.z - p.z) * e; if (q > 0.05 && q < 0.95) { walk = 0; break; } }
-    p.z += (belt + e * walk) * dt; const flat = p.y < 0.25 || p.y > RISE - 0.25;
+    let walk = a.hurry && !right ? 0.72 : 0; if (walk) for (const o of list) if (o !== a && Math.abs(o.p.x - p.x) < 0.35 && Math.abs(o.p.y - p.y) < 1) { const q = (o.p.z - p.z) * e * r.k; if (q > 0.05 && q < 0.95) { walk = 0; break; } }
+    p.z += (belt + (e * walk) / r.k) * dt; const flat = p.y < r.y0 + 0.25 || p.y > r.y1 - 0.25;
     // Those who stand settle on the middle of a step.
-    if (!walk && !flat) { const c = stepHeight.centre(p.z, belt, this.clock); p.z = damp(p.z, c, 2.5, dt); }
+    if (!walk && !flat) p.z = damp(p.z, stepCentre(l, p.z, this.clock), 2.5, dt);
     p.x = damp(p.x, l.x + (right ? -e : e) * 0.26, 3, dt); p.pace = damp(p.pace, walk, 8, dt); p.ry = turn(p.ry, e > 0 ? 0 : Math.PI, 5 * dt);
-    p.y = damp(p.y, clamp(escalatorY(p.z), 0, RISE), 18, dt); const now = this.clock; p.step = walk ? (_, z) => stepHeight(z, belt, now) : null;
-    if (right) { const z = p.z + e * 0.3; p.act = Act.Rail; a.hand.x = l.x - e * 0.57; a.hand.y = clamp(escalatorY(z), 0, RISE) + 0.99; a.hand.z = z; p.reach = a.hand; } else { p.act = Act.Free; p.reach = null; }
-    if (!p.look) { const z = p.z + e * 6; this.gaze(a, p.x + (a.habit - 0.5) * 7, escalatorY(z) + 1.6, z); }
+    p.y = damp(p.y, y(p.z), 18, dt); p.step = walk ? footOnBelt(l, p.y, p.z, this.clock) : null;
+    // The rail is 0.3 m ahead; the slope is the same on the plan and in reality.
+    if (right) { p.act = Act.Rail; a.hand.x = l.x - e * 0.57; a.hand.y = y(p.z + e * 0.3) + 0.99; a.hand.z = p.z + e * 0.3; p.reach = a.hand; } else { p.act = Act.Free; p.reach = null; }
+    if (!p.look) { const z = p.z + e * 6; this.gaze(a, p.x + (a.habit - 0.5) * 7, y(z) + 1.6, z); }
     if (Math.abs(w.z - p.z) < 0.3) a.path.shift();
   }
   /** Time that drives the steps of the escalators. */

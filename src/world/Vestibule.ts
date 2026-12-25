@@ -4,31 +4,24 @@ import { Builder, type P2 } from '../gfx/Builder';
 import { M, lamp, steel, darkSteel, glass, blackMat } from '../gfx/materials';
 import { TEXT, DISPLAY, logo, mapPoster, panel, poster, textSign } from '../gfx/signs';
 import { LINES, type StationInfo } from '../data/network';
-import type { World } from '../core/Physics';
+import type { Floor, World } from '../core/Physics';
 import { rng } from '../core/math';
 import { SIDES } from './parts';
 import { LOBBY } from './Hall';
-import { GROUND, PASS, RISE, ROOM, STAIR, type Layout, type Spot } from './layout';
+import { PASS, RISE, ROOM, type Layout, type Spot } from './layout';
+import { buildWay, ways } from './ways';
+import { CHANGE, UNDER_OF, corridor, underpass } from './passages';
+import { Flight } from './Escalators';
+import type { Lane, Ramp } from './ramp';
 import type { VestLook } from './vestibules';
-
-/** Stair profile height at z. */
-export function stairY(z: number): number {
-  const f = 5.58, d = z - STAIR.z0;
-  if (d <= 0) return RISE; if (d < f) return RISE + (2.7 * d) / f; if (d < f + 1.3) return RISE + 2.7;
-  if (d < f * 2 + 1.3) return RISE + 2.7 + (2.7 * (d - f - 1.3)) / f; return GROUND;
-}
-
-/** Top of the tread at z on the street stairs, for feet. */
-export function treadY(_: number, z: number): number {
-  const f = 5.58, d = z - STAIR.z0, n = (q: number) => 0.15 * Math.min(18, Math.floor(q / 0.31) + 1);
-  if (d <= 0) return RISE; if (d < f) return RISE + n(d); if (d < f + 1.3) return RISE + 2.7;
-  return d < f * 2 + 1.3 ? RISE + 2.7 + n(d - f - 1.3) : GROUND;
-}
 
 /** Everything a station needs to dress its ticket hall. Heights are world heights: Y is the floor, T the ceiling. */
 export interface Vest {
   b: Builder; world: World; info: StationInfo; L: Layout; look: VestLook; r: () => number;
   Y: number; X: number; T: number; z0: number; z1: number;
+  group: THREE.Group;
+  /** Things that move while the hall is in sight. */
+  tick: ((t: number) => void)[];
   add(o: THREE.Object3D, x: number, y: number, z: number, ry?: number): void;
   solid(x0: number, z0: number, x1: number, z1: number, h?: number): void;
 }
@@ -91,7 +84,7 @@ function window1(v: Vest, w: Spot, inWall: boolean) {
   const { b, look, Y } = v, k = look.desk, pts = inWall ? outline(k.outline) : outline('rect');
   b.at(w.x, Y, w.z, w.ry, () => {
     for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; b.tube(look.frame, [p[0], p[1], 0.01], [q[0], q[1], 0.01], 0.055, 8); b.sphere(look.frame, p[0], p[1], 0.01, 0.055, 8); }
-    b.box(k.counter, 0, 1.02, 0.12, 2.0, 0.07, 0.56, { bevel: 0.02 }); if (inWall) { b.box(k.counter, 0, 0.98, -0.45, 2.0, 0.06, 0.9, { bevel: 0.02 }); for (const q of SIDES) b.box(look.frame, q * 0.75, 0.86, 0.16, 0.07, 0.26, 0.34, { bevel: 0.02 }); }
+    b.box(k.counter, 0, 1.02, 0.12, 2.0, 0.07, 0.56, { bevel: 0.02 }); if (inWall) { b.box(k.counter, 0, 0.98, -0.46, 2.0, 0.06, 0.9, { bevel: 0.02 }); for (const q of SIDES) b.box(look.frame, q * 0.75, 0.86, 0.16, 0.07, 0.26, 0.34, { bevel: 0.02 }); }
     b.box(glass(0xd2e6ea, 0.12), 0, SILL + 0.86, -0.12, 2.0, 1.4, 0.015); b.box(steel(), 0, SILL + 0.03, 0.02, 0.5, 0.02, 0.34, { bevel: 0.008 }); b.cyl(darkSteel(), 0, SILL + 0.5, -0.11, 0.07, 0.07, 0.03, 18, { rx: Math.PI / 2 });
     b.box(blackMat(), 0.55, 1.1, 0.2, 0.1, 0.04, 0.17, { rx: 0.35, bevel: 0.01 }); b.box(lamp(0x7fd0ff, 1.4), 0.55, 1.124, 0.18, 0.07, 0.006, 0.07, { rx: 0.35 });
   });
@@ -131,10 +124,10 @@ function booth(v: Vest) {
   const d = shape === 'box' ? 1.21 : shape === 'round' ? 1.47 : 1.37; for (const e of SIDES) v.add(textSign(shape === 'box' ? 2.2 : 1.2, 0.19, shape === 'box' ? 'Дежурный по станции' : 'Дежурный', { bg: look.sign, fg: look.signInk, align: 'center', glow: 1.1 }), 0, Y + 2.2, z + e * d, e > 0 ? 0 : Math.PI);
 }
 
-export function buildVestibule(group: THREE.Group, b: Builder, world: World, info: StationInfo, L: Layout, look: VestLook, seed: number) {
+export function buildVestibule(group: THREE.Group, b: Builder, world: World, info: StationInfo, L: Layout, look: VestLook, seed: number, tick: ((t: number) => void)[]) {
   const add = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; group.add(o); };
   const Y = RISE, { z0, z1 } = ROOM, X = L.half, T = Y + L.top, st = steel(), white = M('plaster', 0xf4f2ed, { rough: 0.75 }), floorM = look.floor;
-  const v: Vest = { b, world, info, L, look, r: rng(seed + 31), Y, X, T, z0, z1, add, solid: (x0, za, x1, zb, h = 3) => { world.box(x0, Y, za, x1, Y + h, zb); } };
+  const v: Vest = { b, world, info, L, look, r: rng(seed + 31), Y, X, T, z0, z1, group, tick, add, solid: (x0, za, x1, zb, h = 3) => { world.box(x0, Y, za, x1, Y + h, zb); } };
 
   // Room shell
   b.floor(floorM, -X, z0, X, z1, Y); world.floor(-X, z0 - 0.3, X, z1, Y);
@@ -186,68 +179,60 @@ export function buildVestibule(group: THREE.Group, b: Builder, world: World, inf
 
   // Underpass
   const p = PASS, { tile, band } = look.pass;
-  b.floor(floorM, -p.x, p.z0, p.x, STAIR.z0, Y); world.floor(-p.x, p.z0, p.x, STAIR.z0 + 0.05, Y);
-  b.sweep(white, [[-p.x, p.top], [p.x, p.top]], p.z0, STAIR.z0);
+  b.floor(floorM, -p.x, p.z0, p.x, z0, Y); world.floor(-p.x, p.z0, p.x, z0 + 0.05, Y);
+  b.sweep(UNDER_OF(info.id).ceiling?.() ?? white, [[-p.x, p.top], [p.x, p.top]], p.z0, z0);
   const tiled = (x0: number, za: number, x1: number, zb: number) => { b.span(tile, x0, Y, za, x1, p.top, zb); world.box(x0, Y - 0.5, za, x1, p.top, zb); };
-  tiled(-p.x, p.z0 - 0.3, p.x, p.z0); for (const s of SIDES) { tiled(s * 5, p.z1, s * STAIR.x0, p.z1 + 0.06); tiled(s * p.x, p.z0, s * (p.x + 0.3), STAIR.z0); }
+  tiled(-p.x, p.z0 - 0.3, p.x, p.z0); for (const { s, gap } of ways(info.id)) { tiled(s * 5, p.z1, s * 12, p.z1 + 0.06); tiled(s * 12, p.z1, s * gap[0], z0); if (gap[1] < p.x) tiled(s * gap[1], p.z1, s * p.x, z0); tiled(s * p.x, p.z0, s * (p.x + 0.3), z0); }
   b.span(tile, -5, Y + 2.75, p.z1, 5, p.top, p.z1 + 0.06);
-  b.span(band, -p.x, Y + 1.1, p.z0 - 0.1, p.x, Y + 1.3, p.z0 + 0.02); for (const s of SIDES) b.span(band, s * 4.99, Y + 1.1, p.z1 + 0.1, s * (STAIR.x0 + 0.01), Y + 1.3, p.z1 - 0.02);
-  for (let x = -25; x <= 25; x += 5) b.box(lamp(0xf4f8ff, 3), x, p.top - 0.03, -100, 2.4, 0.05, 0.22);
-  for (let i = 0; i < 6; i++) { const x = [-18, -14.5, -11, 11, 14.5, 18][i]; add(poster(seed + 2 + i, 1.05, 1.55, 1), x, Y + 1.7, p.z0 + 0.052); b.box(st, x, Y + 1.7, p.z0 + 0.02, 1.17, 1.67, 0.05, { bevel: 0.01 }); }
+  b.span(band, -p.x, Y + 1.1, p.z0 - 0.1, p.x, Y + 1.3, p.z0 + 0.02); for (const { s, gap } of ways(info.id)) b.span(band, s * 4.99, Y + 1.1, p.z1 + 0.1, s * (gap[0] + 0.01), Y + 1.3, p.z1 - 0.02);
+  underpass(v, seed);
   add(textSign(3.4, 0.5, info.exits[0], { sub: 'Выход 1', arrow: 0, bg: '#12304a', glow: 1.2 }), -2.1, Y + 2.35, p.z0 + 0.03); add(textSign(3.4, 0.5, info.exits[1], { sub: 'Выход 2', arrow: Math.PI, bg: '#12304a', glow: 1.2 }), 2.1, Y + 2.35, p.z0 + 0.03);
-  for (const s of SIDES) { const t = textSign(3.2, 0.5, `Метро «${info.name}»`, { bg: '#d9372c', glow: 1.2, arrow: s > 0 ? 0 : Math.PI }); add(t, s * 9.2, Y + 2.35, p.z1 - 0.03, Math.PI); }
+  for (const s of SIDES) { const t = textSign(3.0, 0.47, `Метро «${info.name}»`, { bg: '#d9372c', glow: 1.2, arrow: s > 0 ? 0 : Math.PI }); add(t, s * 7.75, Y + 2.35, p.z1 - 0.03, Math.PI); }
 
-  // Stairs to the street
-  const step = M('stone', 0xa9adb0, { rough: 0.75 }), side = M('stone', 0xc3c8cb, { rough: 0.6 }), strip = lamp(0xfff0da, 3.4);
-  for (const s of SIDES) {
-    const xa = Math.min(s * STAIR.x0, s * STAIR.x1), xb = Math.max(s * STAIR.x0, s * STAIR.x1);
-    let z = STAIR.z0, y = Y;
-    for (let f = 0; f < 2; f++) {
-      for (let i = 0; i < 18; i++) { y += 0.15; const snowy = y > 14.2; b.span(step, xa, y - 0.5, z, xb, y, z + 0.33); b.span(snowy ? M(null, 0xe8edf2, { rough: 0.9 }) : M(null, 0xd8c13c, { rough: 0.7 }), xa + 0.3, y - 0.01, z - 0.004, xb - 0.3, y + (snowy ? 0.012 : 0.005), z + (snowy ? 0.12 : 0.04)); z += 0.31; }
-      if (!f) { b.span(step, xa, y - 0.5, z, xb, y, z + 1.3); z += 1.3; }
-    }
-    b.span(step, xa, y - 0.5, z - 0.02, xb, y, STAIR.z1 + 0.1);
-    const F = 5.58, zb = STAIR.z0 + F, zc = zb + 1.3;
-    world.floor(xa, STAIR.z0, xb, zb, Y, { y1: Y + 2.7 }); world.floor(xa, zb, xb, zc, Y + 2.7, { surface: 'stone' }); world.floor(xa, zc, xb, STAIR.z1 + 0.02, Y + 2.7, { y1: GROUND, surface: 'snow' });
-    for (const [x, o] of [[xa, -1], [xb, 1]] as const) { b.span(side, x, Y, STAIR.z0 - 0.01, x + o * 0.3, GROUND + 0.02, STAIR.z1); world.box(x, Y - 0.5, STAIR.z0, x + o * 0.3, GROUND + 3, STAIR.z1 - 0.1); }
-    // Handrails follow the flights.
-    for (const x of [xa + 0.1, (xa + xb) / 2, xb - 0.1]) {
-      const pts: [number, number][] = [[STAIR.z0 - 0.3, Y], [STAIR.z0, Y], [zb, Y + 2.7], [zc, Y + 2.7], [STAIR.z1, GROUND], [STAIR.z1 + 0.35, GROUND]];
-      if (x < xa + 1 || x > xb - 1) { const wx = x < xa + 1 ? xa + 0.02 : xb - 0.02; for (let i = 1; i < 4; i++) b.tube(strip, [wx, pts[i][1] + 1.75, pts[i][0]], [wx, pts[i + 1][1] + 1.75, pts[i + 1][0]], 0.03, 6); }
-      for (let i = 0; i < pts.length - 1; i++) b.tube(st, [x, pts[i][1] + 0.92, pts[i][0]], [x, pts[i + 1][1] + 0.92, pts[i + 1][0]], 0.026, 8);
-      if (x > xa + 1 && x < xb - 1) { for (const [q, h] of pts.slice(1, 5)) b.tube(st, [x, h, q], [x, h + 0.92, q], 0.024, 8); world.box(x - 0.04, Y, STAIR.z0, x + 0.04, GROUND + 1, STAIR.z1); }
-    }
-    // Lid over the lower flight up to the opening.
-    b.sweep(white, [[xa, p.top], [xb, p.top]], STAIR.z0, STAIR.hole); b.span(side, xa - 0.3, p.top, STAIR.hole, xb + 0.3, GROUND + 0.2, STAIR.hole + 0.25);
-    b.box(lamp(0xf4f8ff, 3), (xa + xb) / 2, p.top - 0.03, STAIR.z0 + 0.7, 2.4, 0.05, 0.2);
-  }
+  for (const w of ways(info.id)) buildWay(v, w);
 }
 
+/** Escalators of an interchange: the belt on the right goes away from you. */
+const CHANGE_RAMP: Ramp = { z0: 46.1, y0: 0, z1: 46.1 + 5.4 / Math.tan(Math.PI / 6), y1: 5.4, k: 1 };
+export const changeLanes = (ox: number): Lane[] => [{ x: ox - 1.9, belt: 0.8, ramp: CHANGE_RAMP }, { x: ox + 1.9, belt: -0.8, ramp: CHANGE_RAMP }];
+
 /** Passage between the two platforms of the interchange. */
-export function buildTransfer(b: Builder, group: THREE.Group, world: World, info: StationInfo, dx: number, clad: THREE.Material, frame: THREE.Material) {
-  const TY = 5.4, zA = 42, z0 = 45, F = 5.58, z1 = z0 + F * 2 + 1.3, Z = z1 + 6, H = 3.2, white = M('plaster', 0xf4f2ed, { rough: 0.75 });
-  const fl = M('granite', 0xb6babd, { rough: 0.3, mirror: 0.6 }), step = M('stone', 0xb4b8bb, { rough: 0.6 });
+export function buildTransfer(b: Builder, group: THREE.Group, world: World, info: StationInfo, dx: number, clad: THREE.Material, frame: THREE.Material, look: VestLook, tick: ((t: number) => void)[]) {
+  const TY = 5.4, zA = 42, z0 = 45, F = 5.58, z1 = z0 + F * 2 + 1.3, Z = z1 + 6, H = 3.2, kind = CHANGE[info.id] ?? 'rings', moving = kind === 'palace', R = CHANGE_RAMP;
+  const white = kind === 'mine' ? M('stone', 0x8d8478, { rough: 0.9 }) : M('plaster', 0xf4f2ed, { rough: 0.75 }), fl = M('granite', 0xb6babd, { rough: 0.3, mirror: 0.6 }), step = M('stone', 0xb4b8bb, { rough: 0.6 });
   const add = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; group.add(o); };
   const box = (x0: number, y0: number, za: number, x1: number, y1: number, zb: number, m: THREE.Material) => { b.span(m, x0, y0, za, x1, y1, zb); world.box(x0, y0, za, x1, y1, zb); };
-  for (const [ox, line] of [[0, info.lines[1]], [dx, info.lines[0]]] as const) {
-    b.floor(fl, ox - 3.7, zA, ox + 3.7, z0, 0); world.floor(ox - 3.7, zA - 0.1, ox + 3.7, z0, 0);
-    let z = z0, y = 0;
-    for (let f = 0; f < 2; f++) { for (let i = 0; i < 18; i++) { y += 0.15; b.span(step, ox - 3.7, y - 0.4, z, ox + 3.7, y, z + 0.32); b.span(M(null, 0xd8c13c, { rough: 0.7 }), ox - 3.5, y, z, ox + 3.5, y + 0.003, z + 0.04); z += 0.31; } if (!f) { b.span(step, ox - 3.7, y - 0.4, z, ox + 3.7, y, z + 1.3); z += 1.3; } }
-    world.floor(ox - 3.7, z0, ox + 3.7, z0 + F, 0, { y1: 2.7 }); world.floor(ox - 3.7, z0 + F, ox + 3.7, z0 + F + 1.3, 2.7); world.floor(ox - 3.7, z0 + F + 1.3, ox + 3.7, z1 + 0.05, 2.7, { y1: TY });
-    // Vault rises with the stairs.
-    const up = LOBBY.map(([x, q]): P2 => [x + ox, q + TY]), lo = LOBBY.map(([x, q]): P2 => [x + ox, q]);
-    b.sweep(white, lo, zA, z0, { smooth: true }); b.sweep(white, lo, z0, z1, { smooth: true, pts1: up, segs: 8 });
-    for (const s of SIDES) { world.box(ox + s * 3.62, 0, zA, ox + s * 4.2, 9, z1); b.tube(lamp(0xfff0da, 4), [ox + s * 2.75, 3.42, zA + 0.1], [ox + s * 2.75, 3.42, z0], 0.045, 8); b.tube(lamp(0xfff0da, 4), [ox + s * 2.75, 3.42, z0], [ox + s * 2.75, 3.3 + TY, z1], 0.045, 8); }
-    const pts: [number, number][] = [[z0 - 0.3, 0], [z0, 0], [z0 + F, 2.7], [z0 + F + 1.3, 2.7], [z1, TY], [z1 + 0.3, TY]];
-    for (const x of [ox - 3.55, ox, ox + 3.55]) { for (let i = 0; i < pts.length - 1; i++) b.tube(steel(), [x, pts[i][1] + 0.92, pts[i][0]], [x, pts[i + 1][1] + 0.92, pts[i + 1][0]], 0.026, 8); if (x === ox) { for (const [q, h] of pts.slice(1, 5)) b.tube(steel(), [x, h, q], [x, h + 0.92, q], 0.024, 8); world.box(x - 0.04, 0, z0, x + 0.04, TY + 1, z1); } }
-    add(textSign(3.6, 0.5, LINES[line].name, { sub: 'Переход', badge: line, arrow: ox ? Math.PI : 0, glow: 1.2 }), ox, TY + 2.4, Z - 0.05, Math.PI);
+  // Floor line of the way up: escalators need one long slope, stairs have a landing.
+  const line: [number, number][] = moving ? [[zA + 0.3, 0], [R.z0, 0], [R.z1, TY], [z1, TY]] : [[zA + 0.3, 0], [z0, 0], [z1, TY]];
+  for (const [ox, to] of [[0, info.lines[1]], [dx, info.lines[0]]] as const) {
+    if (moving) {
+      const f = new Flight(group, b, world, { x: ox, half: 3.68, ramp: R, lanes: changeLanes(ox), stair: [-1.0, 1.0] }, { ...look.esc, lamps: 'none' }, [ox, 0, R.z0]); tick.push((t) => f.update(t));
+      b.floor(fl, ox - 3.7, zA, ox + 3.7, R.z0 - 1.9, 0); b.floor(fl, ox - 3.7, R.z1 + 1.9, ox + 3.7, z1, TY); world.floor(ox - 3.7, zA - 0.1, ox + 3.7, R.z0, 0); world.floor(ox - 3.7, R.z1, ox + 3.7, z1 + 0.05, TY);
+    } else {
+      b.floor(fl, ox - 3.7, zA, ox + 3.7, z0, 0); world.floor(ox - 3.7, zA - 0.1, ox + 3.7, z0, 0);
+      let z = z0, y = 0;
+      for (let f = 0; f < 2; f++) { for (let i = 0; i < 18; i++) { y += 0.15; b.span(step, ox - 3.7, y - 0.4, z, ox + 3.7, y, Math.min(z + 0.32, z1)); b.span(M(null, 0xd8c13c, { rough: 0.7 }), ox - 3.5, y, z, ox + 3.5, y + 0.003, z + 0.04); z += 0.31; } if (!f) { b.span(step, ox - 3.7, y - 0.4, z, ox + 3.7, y, z + 1.3); z += 1.3; } }
+      const up = (za: number, ya: number): Partial<Floor> => ({ y1: ya + 2.7, tread: 0.31, ramp: { z0: za, y0: ya, z1: za + F, y1: ya + 2.7, k: 1 } });
+      world.floor(ox - 3.7, z0, ox + 3.7, z0 + F, 0, up(z0, 0)); world.floor(ox - 3.7, z0 + F, ox + 3.7, z0 + F + 1.3, 2.7); world.floor(ox - 3.7, z0 + F + 1.3, ox + 3.7, z1 + 0.05, 2.7, { ...up(z0 + F + 1.3, 2.7), y1: TY });
+      const pts: [number, number][] = [[z0 - 0.3, 0], [z0, 0], [z0 + F, 2.7], [z0 + F + 1.3, 2.7], [z1, TY], [z1 + 0.3, TY]];
+      for (const x of [ox - 3.55, ox, ox + 3.55]) { for (let i = 0; i < pts.length - 1; i++) b.tube(steel(), [x, pts[i][1] + 0.92, pts[i][0]], [x, pts[i + 1][1] + 0.92, pts[i + 1][0]], 0.026, 8); if (x === ox) { for (const [q, h] of pts.slice(1, 5)) b.tube(steel(), [x, h, q], [x, h + 0.92, q], 0.024, 8); world.box(x - 0.04, 0, z0, x + 0.04, TY + 1, z1); } }
+    }
+    // Vault rises with the floor.
+    const at = (dy: number) => LOBBY.map(([x, q]): P2 => [x + ox, q + dy]);
+    for (let i = 0; i < line.length - 1; i++) { const [za, ya] = line[i], [zb, yb] = line[i + 1]; b.sweep(white, at(ya), za, zb, ya === yb ? { smooth: true } : { smooth: true, pts1: at(yb), segs: 8 }); for (const s of SIDES) b.tube(lamp(0xfff0da, 4), [ox + s * 2.75, ya + 3.42, za], [ox + s * 2.75, yb + 3.42, zb], 0.045, 8); }
+    // Wall above the arch where the vault meets the corridor, and strings that close the gaps beside the steps.
+    const arch = LOBBY.slice(1, -1).map(([x, y]): P2 => [x, y + 0.012]), half = Math.floor(arch.length / 2);
+    for (const s of SIDES) {
+      world.box(ox + s * 3.62, 0, zA, ox + s * 4.2, 9, z1); const q = s < 0 ? arch.slice(0, half + 1) : arch.slice(half).reverse(); b.shape(clad, [...q, [0, 3.95], [s * 3.7, 3.95]], 0.28, ox, TY, z1 - 0.29);
+      if (!moving) for (const [za, ya, zb, yb] of [[z0, 0, z0 + F, 2.7], [z0 + F, 2.7, z0 + F + 1.3, 2.7], [z0 + F + 1.3, 2.7, z1, TY]]) { const x = ox + s * 3.67, p: [number, number, number][] = [[x, ya - 0.4, za], [x, yb - 0.4, zb], [x, yb + 0.32, zb], [x, ya + 0.32, za]]; if (s > 0) b.quad(step, p[0], p[1], p[2], p[3]); else b.quad(step, p[1], p[0], p[3], p[2]); }
+    }
+    add(textSign(3.6, 0.5, LINES[to].name, { sub: 'Переход', badge: to, arrow: ox ? Math.PI : 0, glow: 1.2 }), ox, TY + 2.4, Z - 0.05, Math.PI);
   }
   // Corridor
   const a = -3.7, e = dx + 3.7;
   b.floor(fl, a, z1, e, Z, TY); world.floor(a, z1, e, Z, TY); b.sweep(white, [[a, TY + H + 0.7], [e, TY + H + 0.7]], z1, Z);
   box(a, TY, Z, e, TY + H + 0.7, Z + 0.3, clad); box(a - 0.3, TY, z1, a, TY + H + 0.7, Z, clad); box(e, TY, z1, e + 0.3, TY + H + 0.7, Z, clad); box(3.69, TY, z1 - 0.3, dx - 3.69, TY + H + 0.7, z1, clad);
-  b.span(frame, a, TY + 1.0, Z - 0.02, e, TY + 1.12, Z); b.span(frame, 3.7, TY + 1.0, z1, dx - 3.7, TY + 1.12, z1 + 0.02);
-  for (let x = 0; x <= dx; x += 4) b.box(lamp(0xfff2de, 3), x, TY + H + 0.66, (z1 + Z) / 2, 0.3, 0.05, 4.4);
-  for (let i = 0; i < 6; i++) add(poster(i + 2, 1.05, 1.55, 1), 9 + i * 6, TY + 1.95, Z - 0.03, Math.PI);
-  return { TY, z1, Z };
+  if (kind === 'palace' || kind === 'rings') { b.span(frame, a, TY + 1.0, Z - 0.02, e, TY + 1.12, Z); b.span(frame, 3.7, TY + 1.0, z1, dx - 3.7, TY + 1.12, z1 + 0.02); }
+  for (let x = 0; x <= dx; x += 4) if (kind !== 'rings' && kind !== 'palace' || x < 5 || x > dx - 5) b.box(lamp(0xfff2de, 3), x, TY + H + 0.66, (z1 + Z) / 2, 0.3, 0.05, 4.4);
+  corridor({ b, group, world, tick, dx, TY, H, z1, Z, add }, kind);
 }
