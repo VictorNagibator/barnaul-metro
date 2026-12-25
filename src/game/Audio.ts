@@ -97,12 +97,15 @@ export class AudioEngine {
   print() { for (let i = 0; i < 9; i++) this.burst(1300, 0.05, 0.08, 'bandpass', i * 0.075, 4); }
 }
 
+/** Russian voices of browsers, the most natural ones first. */
+const VOICES = [/natural/i, /google/i, /milena|irina/i];
+
 /** Announcements: speech when the browser has a Russian voice, subtitles always. */
 export class Voice {
   enabled = true;
   volume = 0.8;
   private voice: SpeechSynthesisVoice | null = null;
-  constructor() { if (typeof speechSynthesis === 'undefined') return; const f = () => { const v = speechSynthesis.getVoices().filter((q) => q.lang.toLowerCase().startsWith('ru')); this.voice = v.find((q) => /natural|google|milena|irina/i.test(q.name)) ?? v[0] ?? null; }; f(); speechSynthesis.addEventListener?.('voiceschanged', f); }
+  constructor() { if (typeof speechSynthesis === 'undefined') return; const f = () => { const v = speechSynthesis.getVoices().filter((q) => q.lang.toLowerCase().startsWith('ru')); this.voice = VOICES.map((r) => v.find((q) => r.test(q.name))).find((q) => q) ?? v[0] ?? null; }; f(); speechSynthesis.addEventListener?.('voiceschanged', f); }
   say(text: string) {
     if (!this.enabled || !this.voice || this.volume <= 0) return;
     speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replaceAll('«', '').replaceAll('»', '')); u.voice = this.voice; u.lang = 'ru-RU'; u.rate = 0.97; u.pitch = 1.02; u.volume = Math.min(1, this.volume); speechSynthesis.speak(u);
